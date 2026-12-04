@@ -214,6 +214,8 @@
   "toolAdjust": "Adjust",
   "toolCompare": "Compare",
   "close": "Close",
+  "enterFullscreen": "Expand preview",
+  "exitFullscreen": "Exit full screen",
   "apply": "Apply",
   "exportAutoEnhanceTitle": "Auto enhance",
   "exportAutoEnhanceBody": "Sharper, cleaner, more balanced colour, processed on your phone.",

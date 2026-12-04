@@ -150,6 +150,8 @@
   "toolAdjust": "ปรับแต่ง",
   "toolCompare": "ก่อน/หลัง",
   "close": "ปิด",
+  "enterFullscreen": "ขยายวิดีโอเต็มจอ",
+  "exitFullscreen": "ออกจากเต็มจอ",
   "apply": "ตกลง",
   "exportAutoEnhanceTitle": "ปรับคมชัดอัตโนมัติ",
   "exportAutoEnhanceBody": "ภาพคมขึ้น นอยส์น้อยลง สีสมดุลขึ้น ประมวลผลในเครื่อง",

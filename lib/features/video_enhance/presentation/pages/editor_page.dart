@@ -41,6 +41,7 @@ class _EditorPageState extends ConsumerState<EditorPage> {
   /// iOS: native AVPlayerLayer preview with live filters.
   NativePlayerController? _native;
   bool _playing = false;
+  bool _fullscreen = false;
   int _positionMs = 0;
   EditorTool? _tool;
   bool _noticeShown = false;
@@ -219,6 +220,10 @@ class _EditorPageState extends ConsumerState<EditorPage> {
   }
 
   Future<void> _leaveEditor() async {
+    if (_fullscreen) {
+      setState(() => _fullscreen = false);
+      return;
+    }
     if (_tool != null) {
       setState(() => _tool = null);
       return;
@@ -290,16 +295,21 @@ class _EditorPageState extends ConsumerState<EditorPage> {
         child: Scaffold(
           backgroundColor: AppColors.bg,
           body: SafeArea(
+            top: !_fullscreen,
+            bottom: !_fullscreen,
             child: Column(
               children: [
-                _TopBar(
-                  quality: outputResolutionShort(source, session.exportSettings),
-                  qualityA11y: outputIndicator(l, source, session.exportSettings),
-                  onClose: _leaveEditor,
-                  isToolOpen: tool != null,
-                  onQuality: exporting ? null : _openQuality,
-                  onExport: exporting ? null : _export,
-                ),
+                if (!_fullscreen)
+                  _TopBar(
+                    quality: outputResolutionShort(source, session.exportSettings),
+                    qualityA11y: outputIndicator(l, source, session.exportSettings),
+                    onClose: _leaveEditor,
+                    isToolOpen: tool != null,
+                    onQuality: exporting ? null : _openQuality,
+                    onExport: exporting ? null : _export,
+                  )
+                else
+                  const SizedBox.shrink(),
                 Expanded(
                   child: Stack(
                     fit: StackFit.expand,
@@ -323,16 +333,48 @@ class _EditorPageState extends ConsumerState<EditorPage> {
                           fallbackAspect: source.displayAspectRatio,
                         ),
                       _NoticeOverlay(text: _notice),
+                      Positioned(
+                        bottom: _fullscreen ? MediaQuery.paddingOf(context).bottom + 72 + AppSpace.md : AppSpace.sm,
+                        right: AppSpace.md,
+                        child: Material(
+                          color: const Color(0xB3000000),
+                          borderRadius: BorderRadius.circular(AppRadius.button),
+                          child: IconButton(
+                            key: const Key('fullscreenPreviewButton'),
+                            tooltip: _fullscreen ? l.exitFullscreen : l.enterFullscreen,
+                            onPressed: () => setState(() => _fullscreen = !_fullscreen),
+                            icon: Icon(_fullscreen ? Icons.fullscreen_exit : Icons.fullscreen),
+                            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                          ),
+                        ),
+                      ),
+                      if (_fullscreen)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: MediaQuery.paddingOf(context).bottom + AppSpace.sm,
+                          child: _ControlsRow(
+                            positionMs: _positionMs,
+                            durationMs: source.durationMs,
+                            playing: _playing,
+                            onPlayPause: playerReady ? _playPause : null,
+                          ),
+                        ),
                     ],
                   ),
                 ),
-                _ControlsRow(
-                  positionMs: _positionMs,
-                  durationMs: source.durationMs,
-                  playing: _playing,
-                  onPlayPause: playerReady ? _playPause : null,
-                ),
-                if (tool == null) ...[
+                if (!_fullscreen)
+                  _ControlsRow(
+                    positionMs: _positionMs,
+                    durationMs: source.durationMs,
+                    playing: _playing,
+                    onPlayPause: playerReady ? _playPause : null,
+                  )
+                else
+                  const SizedBox.shrink(),
+                if (_fullscreen)
+                  const SizedBox.shrink()
+                else if (tool == null) ...[
                   TimelineStrip(
                     frames: thumbs.frames,
                     durationMs: source.durationMs,
