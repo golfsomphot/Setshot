@@ -120,6 +120,30 @@ final class ExportEngine {
     }
 }
 
+/// Resumes a continuation exactly once, from whichever of two callers gets there first.
+private final class ResumeOnce {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Never>?
+
+    init(_ continuation: CheckedContinuation<Void, Never>) {
+        self.continuation = continuation
+    }
+
+    var isResumed: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return continuation == nil
+    }
+
+    func resume() {
+        lock.lock()
+        let pending = continuation
+        continuation = nil
+        lock.unlock()
+        pending?.resume()
+    }
+}
+
 /// One export: reader → Core Image filter chain → writer, audio in parallel.
 final class ExportJob {
     let request: ExportRequest
@@ -474,7 +498,22 @@ final class ExportJob {
         }
 
         await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
-            group.notify(queue: stateQueue) { c.resume() }
+            let once = ResumeOnce(c)
+            group.notify(queue: stateQueue) { once.resume() }
+            // AVFoundation can stop calling the media-ready blocks after the writer fails
+            // (disk full, media services reset); without this the job would never end.
+            Task.detached { [weak self] in
+                while !once.isResumed {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    guard let self else { return }
+                    let stalled = writer.status == .failed || (self.isCancelled && writer.status != .writing)
+                    if stalled && !once.isResumed {
+                        self.stateQueue.sync { if self.renderError == nil { self.renderError = "writer stopped" } }
+                        reader.cancelReading()
+                        once.resume()
+                    }
+                }
+            }
         }
 
         if let code = stateQueue.sync(execute: { cancelCode }) {
@@ -489,11 +528,15 @@ final class ExportJob {
         emit("finalizing", progress: nil, processedMs: Int(durationSec * 1000))
         await writer.finishWriting()
         guard writer.status == .completed else { throw mapError(writer.error, fallback: "EXPORT_FAILED") }
+        if let code = stateQueue.sync(execute: { cancelCode }) { throw EngineError(code) }
 
         emit("verifying", processedMs: Int(durationSec * 1000))
         let sourceAudioRange = try await info.audioTrack?.load(.timeRange)
         let output = try await verify(expectedDuration: durationSec, sourceFps: outFps,
                                       sourceWasHdr: info.isHdr, sourceAudioRange: sourceAudioRange)
+
+        // Cancel or background interruption during finalizing must not end as "completed".
+        if let code = stateQueue.sync(execute: { cancelCode }) { throw EngineError(code) }
 
         // Atomic commit: partial → final.
         let finalURL = URL(fileURLWithPath: request.finalPath)

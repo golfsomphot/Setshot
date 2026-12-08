@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cliplift/core/errors/engine_error.dart';
+import 'package:cliplift/features/video_enhance/application/ai_settings.dart';
 import 'package:cliplift/features/video_enhance/application/providers.dart';
 import 'package:cliplift/features/video_enhance/data/gallery_repository.dart';
 import 'package:cliplift/features/video_enhance/data/video_engine_repository.dart';
@@ -56,7 +57,8 @@ class FakeEngine implements VideoEngine {
   final rendered = <PreviewFrameRequest>[];
   final eventsController = StreamController<ExportEvent>.broadcast();
   ExportEvent? statusSnapshot;
-  EngineException? startError;
+  Object? startError;
+  Object? statusError;
 
   void emit(ExportEvent e) => eventsController.add(e);
 
@@ -100,7 +102,10 @@ class FakeEngine implements VideoEngine {
   Stream<ExportEvent> get events => eventsController.stream;
 
   @override
-  Future<ExportEvent?> getJobStatus(String jobId) async => statusSnapshot;
+  Future<ExportEvent?> getJobStatus(String jobId) async {
+    if (statusError != null) throw statusError!;
+    return statusSnapshot;
+  }
 
   @override
   Future<void> cancelExport(String jobId) async => cancelled.add(jobId);
@@ -119,6 +124,14 @@ class FakeWorkspaceStore extends WorkspaceStore {
 
   @override
   Future<SessionWorkspace> create() async => SessionWorkspace('s${++_n}', Directory('/ws/s$_n'));
+
+  final imported = <String>[];
+
+  @override
+  Future<String> importFile(SessionWorkspace ws, String sourcePath) async {
+    imported.add(sourcePath);
+    return '${ws.input.path}/source.mov';
+  }
 
   @override
   Future<void> delete(SessionWorkspace ws) async => deleted.add(ws.id);
@@ -145,8 +158,19 @@ class FakeGallery implements GalleryRepository {
   }
 }
 
+class FakeAiStore implements AiSettingsStore {
+  AiSettings saved = AiSettings.off;
+
+  @override
+  Future<AiSettings> load() async => saved;
+
+  @override
+  Future<void> save(AiSettings settings) async => saved = settings;
+}
+
 List<Override> testOverrides(FakeEngine engine, {FakeWorkspaceStore? store, FakeGallery? gallery}) => [
       videoEngineProvider.overrideWithValue(engine),
+      aiSettingsStoreProvider.overrideWithValue(FakeAiStore()),
       workspaceStoreProvider.overrideWithValue(store ?? FakeWorkspaceStore()),
       sessionStorageBytesProvider.overrideWith((ref) async => 12300000),
       appVersionProvider.overrideWith((ref) async => '1.0.0 (1)'),

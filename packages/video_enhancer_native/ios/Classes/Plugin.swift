@@ -12,7 +12,6 @@ public class VideoEnhancerNativePlugin: NSObject, FlutterPlugin, FlutterStreamHa
     private var eventSink: FlutterEventSink?
     private let preview = PreviewEngine()
     private var picker: VideoPickerCoordinator?
-    private var camera: SceneCameraViewController?
     private var backgroundObserver: NSObjectProtocol?
 
     public static func register(with registrar: FlutterPluginRegistrar) {
@@ -23,6 +22,8 @@ public class VideoEnhancerNativePlugin: NSObject, FlutterPlugin, FlutterStreamHa
         events.setStreamHandler(instance)
         registrar.register(
             NativePlayerViewFactory(messenger: registrar.messenger()), withId: "video_enhancer_native/player")
+        registrar.register(
+            SceneCameraViewFactory(messenger: registrar.messenger()), withId: "video_enhancer_native/scene_camera")
         instance.observeLifecycle()
         ExportEngine.shared.eventSink = { [weak instance] event in
             DispatchQueue.main.async { instance?.eventSink?(event) }
@@ -76,18 +77,21 @@ public class VideoEnhancerNativePlugin: NSObject, FlutterPlugin, FlutterStreamHa
                 return result(FlutterError(code: "INVALID_MEDIA", message: "missing destinationDir", details: nil))
             }
             pickVideo(destinationDir: dir, result: result)
-        case "openSceneCamera":
-            guard camera == nil, let root = topViewController() else {
-                return result(FlutterError(code: "CAMERA_BUSY", message: "camera unavailable", details: nil))
+        case "appleModelStatus":
+            result(AppleModel.status())
+        case "appleModelRespond":
+            AppleModel.respond(instructions: args["instructions"] as? String ?? "", prompt: args["prompt"] as? String ?? "") { text, error in
+                DispatchQueue.main.async {
+                    if let text { result(text) } else { result(FlutterError(code: "APPLE_MODEL_FAILED", message: error, details: nil)) }
+                }
             }
-            let labels = args as? [String: String] ?? [:]
-            let controller = SceneCameraViewController(labels: labels) { [weak self] in
-                result(nil)
-                self?.camera = nil
-            }
-            camera = controller
-            controller.modalPresentationStyle = .fullScreen
-            root.present(controller, animated: true)
+        case "secureRead":
+            result(SecureStore.read(key: args["key"] as? String ?? ""))
+        case "secureWrite":
+            result(SecureStore.write(key: args["key"] as? String ?? "", value: args["value"] as? String ?? ""))
+        case "secureDelete":
+            SecureStore.delete(key: args["key"] as? String ?? "")
+            result(nil)
         case "inspect":
             let path = args["path"] as? String ?? ""
             runAsync(result) { try await VideoInspector.inspect(path: path) }

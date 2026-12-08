@@ -13,7 +13,7 @@ abstract final class AppColors {
   static const onPrimary = Color(0xFF181818);
   static const textPrimary = Color(0xFFFFFFFF);
   static const textSecondary = Color(0xFFA0A2A3);
-  static const disabled = Color(0xFF757779);
+  static const disabled = Color(0xFF8F9294);
   static const error = Color(0xFFFF5252);
 }
 

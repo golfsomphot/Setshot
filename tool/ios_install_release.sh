@@ -20,6 +20,8 @@ pod_inputs_hash() {
   plugin_hash=$(sed -E 's/"date_created":"[^"]*"/"date_created":""/' .flutter-plugins-dependencies | shasum -a 256 | awk '{print $1}')
   {
     shasum -a 256 ios/Podfile ios/Podfile.lock packages/video_enhancer_native/ios/video_enhancer_native.podspec
+    # A new or removed Swift file in the plugin needs `pod install` to be compiled.
+    ls packages/video_enhancer_native/ios/Classes
     printf '%s\n' "$plugin_hash"
   } | shasum -a 256 | awk '{print $1}'
 }
@@ -62,9 +64,9 @@ xcrun devicectl device install app --device "$DEVICE" "$APP"
 LAUNCH_LOG=$(xcrun devicectl device process launch --device "$DEVICE" com.cliplift.app 2>&1) && { echo "$LAUNCH_LOG" | tail -1; exit 0; }
 echo ""
 if echo "$LAUNCH_LOG" | grep -q "Locked"; then
-  echo "Installed, but the iPhone is locked. Unlock it and tap the ClipLift icon."
+  echo "Installed, but the iPhone is locked. Unlock it and tap the Setshot icon."
   exit 0
 fi
 echo "Installed, but launch failed. On the iPhone open: Settings > General > VPN & Device Management"
-echo "> Developer App > Trust, then tap the ClipLift icon."
+echo "> Developer App > Trust, then tap the Setshot icon."
 exit 1

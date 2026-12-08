@@ -4,7 +4,6 @@ import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/errors/engine_error.dart';
 import '../data/video_engine_repository.dart';
 import '../domain/enhance_settings.dart';
 import '../domain/export_settings.dart';
@@ -166,7 +165,8 @@ class PreviewController extends Notifier<PreviewState> {
       for (final old in [oldOriginal, oldEnhanced]) {
         if (old != null && old.path != original.path && old.path != enhanced.path) _deleteQuietly(old.path);
       }
-    } on EngineException {
+    } catch (_) {
+      // Any failure ends the "updating" state; otherwise the spinner would never stop.
       if (gen == _generation) state = state.copyWith(pending: false, failed: true);
     }
   }

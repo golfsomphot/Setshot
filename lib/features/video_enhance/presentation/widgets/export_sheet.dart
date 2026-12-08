@@ -471,7 +471,7 @@ class _StopLabels extends StatelessWidget {
                   fontSize: 13,
                   fontWeight: i == index ? FontWeight.w600 : FontWeight.w400,
                   color:
-                      !enabled[i] ? AppColors.divider : (i == index ? AppColors.textPrimary : AppColors.textSecondary),
+                      !enabled[i] ? AppColors.disabled : (i == index ? AppColors.textPrimary : AppColors.textSecondary),
                 ),
               ),
             ),

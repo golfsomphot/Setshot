@@ -40,7 +40,7 @@ SPEC CHECKSUMS:
   package_info_plus: af8e2ca6888548050f16fa2f1938db7b5a5df499
   path_provider_foundation: 080d55be775b7414fd5a5ef3ac137b97b097e564
   share_plus: 50da8cb520a8f0f65671c6c6a99b3617ed10a58a
-  video_enhancer_native: f5ba135d10893a1a175fe3cba10dd95af939995e
+  video_enhancer_native: e8257cf64c2c7bd1f71a44197fafc6be9760954e
   video_player_avfoundation: 2cef49524dd1f16c5300b9cd6efd9611ce03639b
 
 PODFILE CHECKSUM: be4663332fca77601dd6736e3676fe47177084e1

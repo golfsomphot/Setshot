@@ -8,6 +8,6 @@ OUT="${TMPDIR:-/tmp}/ve_harness_bin"
 mkdir -p "$OUT"
 xcrun swiftc -O -parse-as-library -swift-version 5 \
   "$CLASSES/FilterPipeline.swift" "$CLASSES/VideoInspector.swift" "$CLASSES/FrameAnalyzer.swift" \
-  "$CLASSES/PreviewEngine.swift" "$CLASSES/ExportEngine.swift" "$HERE/main.swift" \
+  "$CLASSES/PreviewEngine.swift" "$CLASSES/ExportEngine.swift" "$CLASSES/ExposureMath.swift" "$CLASSES/SceneGuides.swift" "$CLASSES/SceneSuggestion.swift" "$HERE/main.swift" \
   -o "$OUT/harness"
 "$OUT/harness" "${1:-${TMPDIR:-/tmp}}"

@@ -1,9 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cliplift/app/app.dart';
+import 'package:cliplift/core/errors/engine_error.dart';
+import 'package:cliplift/features/video_enhance/application/ai_settings.dart';
 import 'package:cliplift/features/video_enhance/application/export_controller.dart';
 import 'package:cliplift/features/video_enhance/application/session_controller.dart';
 import 'package:cliplift/features/video_enhance/domain/export_job.dart';
@@ -47,10 +48,17 @@ Future<void> importVideo(WidgetTester tester) async {
   await settle(tester);
 }
 
+/// Scrolls the settings list until [key] is built, then centres it so a tap cannot miss.
+Future<void> reveal(WidgetTester tester, Key key) async {
+  await tester.scrollUntilVisible(find.byKey(key), 200, scrollable: find.byType(Scrollable).first);
+  await Scrollable.ensureVisible(tester.element(find.byKey(key)), alignment: 0.5);
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
 void main() {
   testWidgets('home shows one primary action and privacy hint', (tester) async {
     await pumpApp(tester, engine: FakeEngine());
-    expect(find.text('ClipLift'), findsOneWidget);
+    expect(find.text('Setshot'), findsOneWidget);
     expect(find.text('New video'), findsOneWidget);
     expect(find.byKey(const Key('sceneCameraButton')), findsOneWidget);
     expect(find.text('Works offline · videos never leave your phone'), findsOneWidget);
@@ -71,29 +79,108 @@ void main() {
     expect(find.text('1.0.0 (1)'), findsOneWidget);
   });
 
-  testWidgets('scene camera opens directly from the home card on iPhone', (tester) async {
+  testWidgets('iPhone opens on the camera page and swipes to Library and Create', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    MethodCall? opened;
-    const channel = MethodChannel('video_enhancer_native/methods');
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
-      opened = call;
-      return null;
-    });
-    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
-
     await pumpApp(tester, engine: FakeEngine());
-    expect(find.text('Capture the moment your way'), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.byKey(const Key('sceneCameraButton'))).dy,
-      lessThan(tester.getTopLeft(find.byKey(const Key('selectVideoButton'))).dy),
-    );
-    await tester.tap(find.byKey(const Key('sceneCameraButton')));
+    await settle(tester);
+
+    // Camera is the centre page; no bottom tab bar on iPhone.
+    expect(find.byKey(const Key('sceneCameraPage')), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.text('Library'), findsOneWidget);
+    expect(find.text('Camera'), findsOneWidget);
+    expect(find.text('Create'), findsOneWidget);
+    expect(find.byKey(const Key('settingsButton')), findsOneWidget);
+    expect(find.byKey(const Key('selectVideoButton')), findsNothing);
+
+    // Swipe left: Create page (import + tools). Camera card is not repeated there.
+    await tester.drag(find.byKey(const Key('sceneCameraPage')), const Offset(-400, 0));
+    await settle(tester);
+    expect(find.byKey(const Key('selectVideoButton')), findsOneWidget);
+    expect(find.byKey(const Key('sceneCameraButton')), findsNothing);
+    expect(find.text('Soon'), findsWidgets);
+
+    // Swipe right twice: Library page.
+    await tester.drag(find.byKey(const Key('selectVideoButton')), const Offset(400, 0));
+    await settle(tester);
+    await tester.drag(find.byKey(const Key('sceneCameraPage')), const Offset(400, 0));
+    await settle(tester);
+    expect(find.text('No projects yet'), findsOneWidget);
+
+    // The labels on top also navigate.
+    await tester.tap(find.text('Camera'));
+    await settle(tester);
+    expect(find.byKey(const Key('sceneCameraPage')), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('AI settings: consent first, then save keeps the key in the store', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final container = await pumpApp(tester, engine: FakeEngine());
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('settingsButton')));
+    await settle(tester);
+    await reveal(tester, const Key('aiProvider'));
+    // Apple Intelligence is the default and needs no key: no consent box, no fields.
+    expect(find.byKey(const Key('aiAppleStatus')), findsOneWidget);
+    expect(find.byKey(const Key('aiKeyField')), findsNothing);
+    await tester.tap(find.text('My own AI service (key)'));
     await tester.pump();
-    expect(opened?.method, 'openSceneCamera');
-    expect((opened?.arguments as Map)['concert'], 'Concert');
-    expect((opened?.arguments as Map)['title'], 'Scene camera');
-    expect(find.text('New video'), findsOneWidget);
+    await reveal(tester, const Key('aiConsent'));
+
+    // The switch cannot be used before consent.
+    expect(tester.widget<SwitchListTile>(find.byKey(const Key('aiEnable'))).onChanged, isNull);
+    await tester.tap(find.byKey(const Key('aiConsent')));
+    await tester.pump();
+    expect(tester.widget<SwitchListTile>(find.byKey(const Key('aiEnable'))).onChanged, isNotNull);
+    await tester.tap(find.byKey(const Key('aiEnable')));
+    await tester.pump();
+    await tester.enterText(find.byKey(const Key('aiModelField')), 'my-model');
+    await tester.enterText(find.byKey(const Key('aiKeyField')), 'sk-test');
+    await reveal(tester, const Key('aiSave'));
+    await tester.tap(find.byKey(const Key('aiSave')));
+    await settle(tester);
+    await reveal(tester, const Key('aiMessage'));
+
+    final store = container.read(aiSettingsStoreProvider) as FakeAiStore;
+    expect(store.saved.ready, isTrue);
+    expect(store.saved.model, 'my-model');
+    expect(find.byKey(const Key('aiMessage')), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('AI test needs a model and a key first; the key field is hidden', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await pumpApp(tester, engine: FakeEngine());
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('settingsButton')));
+    await settle(tester);
+    await reveal(tester, const Key('aiProvider'));
+    await tester.tap(find.text('My own AI service (key)'));
+    await tester.pump();
+    await reveal(tester, const Key('aiTest'));
+    await tester.tap(find.byKey(const Key('aiTest')));
+    await tester.pump();
+    await reveal(tester, const Key('aiMessage'));
+    expect(find.text('Fill in the model name and the key first.'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byKey(const Key('aiKeyField'))).obscureText, isTrue);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('settings opens from the iPhone page switcher and returns', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await pumpApp(tester, engine: FakeEngine());
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('settingsButton')));
+    await settle(tester);
+    expect(find.text('Language'), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.byKey(const Key('sceneCameraPage')), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 
@@ -341,7 +428,7 @@ void main() {
     await tester.tap(find.byKey(const Key('outputIndicator')));
     await settle(tester);
     expect(find.byKey(const Key('hdrExportWarning')), findsOneWidget);
-    expect(find.text("This version of ClipLift can't export this HDR video yet. Choose an SDR video for now."),
+    expect(find.text("This version of Setshot can't export this HDR video yet. Choose an SDR video for now."),
         findsOneWidget);
     expect(tester.widget<FilledButton>(find.byKey(const Key('sheetExportButton'))).onPressed, isNull);
     expect(engine.requests, isEmpty);
@@ -427,6 +514,50 @@ void main() {
     expect(engine.cancelled, [id]);
     expect(container.read(sessionControllerProvider).phase, SessionPhase.editing);
     expect(find.byKey(const Key('exportButton')), findsOneWidget);
+  });
+
+  testWidgets('a failed export explains itself back in the editor (also for unexpected errors)', (tester) async {
+    for (final error in <Object>[const EngineException(EngineErrorCode.exportFailed), StateError('boom')]) {
+      final engine = FakeEngine()..startError = error;
+      final container = await pumpApp(tester, engine: engine);
+      await importVideo(tester);
+      await tester.tap(find.byKey(const Key('exportButton')));
+      await settle(tester);
+      expect(container.read(sessionControllerProvider).phase, SessionPhase.editing);
+      expect(find.byKey(const Key('exportButton')), findsOneWidget);
+      expect(find.byType(SnackBar), findsOneWidget, reason: 'error must be shown after the editor is rebuilt');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('result: leaving without saving asks first; saved result leaves directly', (tester) async {
+    final engine = FakeEngine();
+    final container = await pumpApp(tester, engine: engine);
+    await importVideo(tester);
+    await container.read(exportControllerProvider.notifier).start();
+    engine.emit(ExportEvent(
+      jobId: engine.requests.single.jobId,
+      sequence: 1,
+      stage: ExportStage.completed,
+      progress: 1,
+      outputPath: '/ws/out.mp4',
+      output: const VideoMetadata(
+          localPath: '/ws/out.mp4', width: 1080, height: 1920, durationMs: 45000, nominalFps: 30, byteSize: 84000000),
+    ));
+    await settle(tester);
+
+    await tester.tap(find.byKey(const Key('enhanceAnotherButton')));
+    await settle(tester);
+    expect(find.text('Leave without saving?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+    expect(container.read(sessionControllerProvider).phase, SessionPhase.result);
+
+    await tester.tap(find.byKey(const Key('enhanceAnotherButton')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('discardResultButton')));
+    await settle(tester);
+    expect(container.read(sessionControllerProvider).phase, SessionPhase.idle);
   });
 
   testWidgets('result shows actual output metadata, save waits for OS confirmation', (tester) async {

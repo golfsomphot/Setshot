@@ -8,6 +8,7 @@ import 'package:video_enhancer_native/video_enhancer_native.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../../../app/theme.dart';
+import '../../../../core/errors/engine_error.dart';
 import '../../../../core/utils/format.dart';
 import '../../application/export_controller.dart';
 import '../../application/preview_controller.dart';
@@ -63,6 +64,8 @@ class _EditorPageState extends ConsumerState<EditorPage> {
           _player?.seekTo(Duration(milliseconds: _positionMs));
           setState(() {});
         }).catchError((Object _) {
+          _player?.removeListener(_onPlayerTick);
+          _player?.dispose();
           if (mounted) setState(() => _player = null);
         });
       }
@@ -70,8 +73,22 @@ class _EditorPageState extends ConsumerState<EditorPage> {
         if (!mounted) return;
         ref.read(previewControllerProvider.notifier).setPosition(_positionMs);
         _showAnalysisNotice();
+        // An export that failed while this page was gone leaves its error in the session.
+        final pending = ref.read(sessionControllerProvider).error;
+        if (pending != null) _showError(pending);
       });
     }
+  }
+
+  void _showError(EngineException error) {
+    final l = AppLocalizations.of(context);
+    ref.read(sessionControllerProvider.notifier).clearError();
+    final message = errorMessage(l, error);
+    if (message.isEmpty) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(message),
+      action: isRetryable(error.code) ? SnackBarAction(label: l.retry, onPressed: _export) : null,
+    ));
   }
 
   /// Inline, non-blocking notice over the preview.
@@ -254,17 +271,9 @@ class _EditorPageState extends ConsumerState<EditorPage> {
     final source = session.source;
     final exporting = ref.watch(exportControllerProvider.select((s) => s.isActive));
     final thumbs = ref.watch(thumbnailControllerProvider);
-    final sessionCtl = ref.read(sessionControllerProvider.notifier);
 
     ref.listen(sessionControllerProvider.select((s) => s.error), (prev, error) {
-      if (error == null) return;
-      sessionCtl.clearError();
-      final message = errorMessage(l, error);
-      if (message.isEmpty) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(message),
-        action: isRetryable(error.code) ? SnackBarAction(label: l.retry, onPressed: _export) : null,
-      ));
+      if (error != null) _showError(error);
     });
 
     // Keep the live player's filter in sync with the settings and mode.
@@ -505,8 +514,9 @@ class _Toolbar extends StatelessWidget {
       (const Key('tool_background'), Icons.wallpaper_outlined, l.toolBackground, null),
       (const Key('tool_remove_bg'), Icons.person_remove_outlined, l.toolRemoveBg, null),
     ];
+    final textScale = (MediaQuery.textScalerOf(context).scale(10) / 10).clamp(1.0, 1.6);
     return Container(
-      height: 80,
+      height: 80 * textScale,
       decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppColors.divider))),
       child: ListView.builder(
         key: const Key('editorToolMenu'),
@@ -528,7 +538,9 @@ class _Toolbar extends StatelessWidget {
                 button: true,
                 label: available ? item.$3 : '${item.$3} (${l.comingSoon})',
                 excludeSemantics: true,
-                child: Column(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(item.$2, size: 26, color: available ? AppColors.textPrimary : AppColors.textSecondary),
@@ -542,6 +554,7 @@ class _Toolbar extends StatelessWidget {
                     if (!available)
                       Text(l.comingSoon, style: const TextStyle(fontSize: 10, color: AppColors.textSecondary)),
                   ],
+                  ),
                 ),
               ),
             ),

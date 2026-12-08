@@ -149,10 +149,18 @@ class ExportController extends Notifier<ExportState> {
     try {
       await engine.startExport(request);
       // Race recovery: pick up anything emitted before our listener attached.
-      final snapshot = await engine.getJobStatus(jobId);
-      if (snapshot != null) _onEvent(snapshot);
+      // A failed status read must not abandon a job that is already running natively.
+      try {
+        final snapshot = await engine.getJobStatus(jobId);
+        if (snapshot != null) _onEvent(snapshot);
+      } catch (_) {
+        // Events keep arriving; refreshStatus() re-syncs later.
+      }
     } on EngineException catch (e) {
       _finish(error: e);
+    } catch (_) {
+      // Anything else must not leave the app stuck on the exporting screen.
+      _finish(error: const EngineException(EngineErrorCode.unknown));
     } finally {
       _starting = false;
     }
@@ -232,7 +240,8 @@ class ExportController extends Notifier<ExportState> {
     try {
       await ref.read(videoEngineProvider).cancelExport(id);
     } on EngineException {
-      // ignore: native reports the terminal state via events / status
+      // Native reports the terminal state via events / status; allow another try if still running.
+      state = state.copyWith(cancelling: false);
     }
     await refreshStatus();
     final ws = ref.read(sessionControllerProvider).workspace;

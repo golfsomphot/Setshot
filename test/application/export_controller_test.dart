@@ -49,6 +49,18 @@ void main() {
     expect(engine.keepScreenOn, [true]);
   });
 
+  test('a failed status read right after start does not abandon the running job', () async {
+    engine.statusError = const EngineException(EngineErrorCode.unknown);
+    await export().start();
+    expect(session().phase, SessionPhase.exporting);
+    engine.emit(ev(1, ExportStage.encoding, p: 0.5));
+    await flush();
+    expect(job().progress, 0.5);
+    engine.emit(ev(2, ExportStage.completed, p: 1, out: '/ws/out.mp4'));
+    await flush();
+    expect(session().phase, SessionPhase.result);
+  });
+
   test('double start is ignored while active', () async {
     await export().start();
     await export().start();

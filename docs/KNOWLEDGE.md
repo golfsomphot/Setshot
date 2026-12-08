@@ -1,4 +1,4 @@
-# ความรู้กลางสำหรับ AI — ClipLift
+# ความรู้กลางสำหรับ AI — Setshot
 
 การตรวจไฟล์ส่งออกบน iOS ต้องตรวจทั้งการมีแทร็กเสียงและความยาวของแทร็กเสียง เพราะแทร็กที่ว่างอาจยังถูกนับว่ามีเสียงได้ ชุดทดสอบเนทีฟบน macOS 27.2 ในสภาพแวดล้อมนี้หยุดระหว่างสร้างไฟล์เสียงทดสอบ จึงใช้ผลตรวจชนิดโค้ดแทนผลรันจริงไม่ได้
 
@@ -35,7 +35,7 @@
 
 ## 2. ชื่อและตัวตนของแอป
 
-- ชื่อแอป **ClipLift**, ชื่อแพ็กเกจ Dart `cliplift`, รหัสแอปทั้ง iOS และ Android `com.cliplift.app`
+- ชื่อแอป **Setshot** (เดิม ClipLift, เปลี่ยน 8 ธ.ค. 2569), ชื่อแพ็กเกจ Dart `cliplift`, รหัสแอปทั้ง iOS และ Android `com.cliplift.app`
 - ส่วนเสริมภายในยังใช้ชื่อเดิม `video_enhancer_native` และโฟลเดอร์โปรเจกต์ยังชื่อ `video_enhancer`
 - ไอคอนสร้างจาก `tool/icon/make_icon.swift` ได้ไฟล์ `tool/icon/app_icon_1024.png`
   แล้วย่อขนาดด้วย `sips` ลงใน `ios/Runner/Assets.xcassets/AppIcon.appiconset` และ `android/app/src/main/res/mipmap-*`

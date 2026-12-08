@@ -10,7 +10,8 @@ import '../../application/providers.dart';
 import '../../application/session_controller.dart';
 import 'settings_page.dart';
 
-/// Home for starting an edit or opening the scene camera.
+/// Home. On iPhone it is a pager that opens on the live camera (centre) with
+/// Library on the left and Create on the right; other platforms keep the tabs.
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
 
@@ -19,19 +20,78 @@ class HomePage extends ConsumerStatefulWidget {
 }
 
 class _HomePageState extends ConsumerState<HomePage> {
-  int _tab = 0;
+  static const _cameraPage = 1;
 
-  Future<void> _openSceneCamera() async {
+  int _tab = 0;
+  int _page = _cameraPage;
+  bool _cameraActive = true;
+  final _pageController = PageController(initialPage: _cameraPage);
+  final _camera = SceneCameraController();
+
+  @override
+  void initState() {
+    super.initState();
+    _camera.onAdvise = _advise;
+    _camera.onEnhance = _enhanceShot;
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    _camera.dispose();
+    super.dispose();
+  }
+
+  void _onPageChanged(int page) => setState(() => _page = page);
+
+  /// Starts or stops the camera only when a swipe or animation has settled, so it neither
+  /// freezes mid-swipe nor spins up while passing through on the way to another page.
+  void _syncCamera() {
+    final settled = (_pageController.page ?? _page.toDouble()).round();
+    final wanted = settled == _cameraPage;
+    if (wanted == _cameraActive) return;
+    _cameraActive = wanted;
+    _camera.setActive(wanted);
+  }
+
+  void _goToPage(int page) {
+    _pageController.animateToPage(page,
+        duration: AppMotion.of(context, AppMotion.normal), curve: Curves.easeOut);
+  }
+
+  Future<void> _openSettings() async {
+    ref.invalidate(sessionStorageBytesProvider);
+    _cameraActive = false;
+    await _camera.setActive(false);
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsPage()));
+    if (!mounted) return;
+    _syncCamera();
+  }
+
+  /// A clip was just recorded and the user chose to enhance it: open it in the editor.
+  void _enhanceShot(String kind, String path) {
+    if (kind != 'video' || path.isEmpty) return;
+    ref.read(sessionControllerProvider.notifier).importFile(path);
+  }
+
+  Future<Map<String, Object?>?> _advise(String text, Map<String, Object?> capabilities) async {
+    final advice = await ref.read(cameraAdvisorProvider).advise(text, capabilities);
+    return advice?.settings;
+  }
+
+  void _showCameraIphoneOnly() {
     final l = AppLocalizations.of(context);
-    if (Theme.of(context).platform != TargetPlatform.iOS) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l.sceneCameraIphoneOnly)));
-      return;
-    }
-    try {
-      await VideoEnhancerNative().openSceneCamera({
-        'title': l.sceneCamera,
-        'close': l.close,
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.sceneCameraIphoneOnly)));
+  }
+
+  /// Language for on-device speech recognition, from the app language.
+  String _speechLocale() {
+    final locale = Localizations.localeOf(context);
+    return locale.languageCode == 'th' ? 'th-TH' : (locale.languageCode == 'en' ? 'en-US' : locale.toLanguageTag());
+  }
+
+  Map<String, String> _cameraLabels(AppLocalizations l) => {
         'shutter': l.sceneShutter,
         'format': l.sceneFormat,
         'standard': l.sceneStandard,
@@ -51,15 +111,45 @@ class _HomePageState extends ConsumerState<HomePage> {
         'modeUnavailable': l.sceneModeUnavailable,
         'wbLocked': l.sceneWhiteBalanceLocked,
         'wbAuto': l.sceneWhiteBalanceAuto,
+        'openSettings': l.sceneOpenSettings,
+        'video': l.sceneVideo,
+        'photo': l.scenePhoto,
+        'record': l.sceneRecord,
+        'stopRecording': l.sceneStopRecording,
+        'flip': l.sceneFlip,
+        'micDenied': l.sceneMicDenied,
+        'moon': l.sceneMoon,
+        'sunset': l.sceneSunset,
+        'fireworks': l.sceneFireworks,
+        'sports': l.sceneSports,
+        'custom': l.sceneCustom,
+        'flash': l.sceneFlash,
+        'highRes': l.sceneHighRes,
+        'scene': l.sceneMenuTitle,
+        'aiMode': 'AI',
+        'lang': Localizations.localeOf(context).languageCode,
+        'enhanceShot': l.cameraEnhanceShot,
+        'suggestTap': l.cameraSuggestTap,
+        'starTrails': l.sceneStarTrails,
+        'sceneSources': l.sceneSources,
+        'sourcesAppChoices': l.sourcesAppChoices,
+        'stackCancelled': l.stackCancelled,
+        'aiModeA11y': l.cameraAsk,
+        'aiHint': l.cameraAskHint,
+        'aiNoMatch': l.cameraAskNoMatch,
+        'aiDone': l.cameraAskDone,
+        'mic': l.cameraMic,
+        'send': l.cameraSend,
+        'listening': l.cameraListening,
+        'voiceUnsupported': l.cameraVoiceUnsupported,
+        'voiceVideo': l.cameraVoiceVideo,
+        'voiceDenied': l.cameraVoiceDenied,
+        'voiceFailed': l.cameraVoiceFailed,
+        'commandDone': l.cameraCommandDone,
+        'commandNotNow': l.cameraCommandNotNow,
+        'speechLocale': _speechLocale(),
         'ok': l.ok,
-      });
-    } on PlatformException {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(l.sceneCameraFailed)));
-      }
-    }
-  }
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -85,10 +175,23 @@ class _HomePageState extends ConsumerState<HomePage> {
     });
 
     final busy = session.isBusyImporting;
+    final overlay = busy
+        ? _ImportOverlay(
+            message: session.phase == SessionPhase.analyzing
+                ? l.analyzingVideo
+                : l.preparingVideo,
+            onCancel: controller.cancelImport,
+          )
+        : null;
+
+    if (Theme.of(context).platform == TargetPlatform.iOS) {
+      return _buildPager(l, busy: busy, overlay: overlay, onImport: controller.pickAndImport);
+    }
+
     final pages = [
       _EditTab(
           onImport: busy ? null : controller.pickAndImport,
-          onCamera: busy ? null : _openSceneCamera),
+          onCamera: busy ? null : _showCameraIphoneOnly),
       const _LibraryTab(),
       const SettingsPage(embedded: true),
     ];
@@ -99,13 +202,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         body: Stack(
           children: [
             IndexedStack(index: _tab, children: pages),
-            if (busy)
-              _ImportOverlay(
-                message: session.phase == SessionPhase.analyzing
-                    ? l.analyzingVideo
-                    : l.preparingVideo,
-                onCancel: controller.cancelImport,
-              ),
+            if (overlay != null) overlay,
           ],
         ),
         bottomNavigationBar: DecoratedBox(
@@ -138,6 +235,157 @@ class _HomePageState extends ConsumerState<HomePage> {
       ),
     );
   }
+
+  Widget _buildPager(AppLocalizations l,
+      {required bool busy, required Widget? overlay, required VoidCallback onImport}) {
+    // Leave room under the page switcher for the Flutter pages.
+    const switcherSpace = EdgeInsets.only(top: 64);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        body: Stack(
+          children: [
+            NotificationListener<ScrollEndNotification>(
+              onNotification: (n) {
+                if (n.depth == 0) _syncCamera();
+                return false;
+              },
+              child: PageView(
+                controller: _pageController,
+                onPageChanged: _onPageChanged,
+                physics: busy ? const NeverScrollableScrollPhysics() : null,
+                children: [
+                  const Padding(padding: switcherSpace, child: _LibraryTab()),
+                  _CameraPage(controller: _camera, labels: _cameraLabels(l)),
+                  Padding(
+                      padding: switcherSpace,
+                      child: _EditTab(onImport: busy ? null : onImport, onCamera: null)),
+                ],
+              ),
+            ),
+            _PageSwitcher(
+              page: _page,
+              labels: [l.navLibrary, l.navCamera, l.navEdit],
+              settingsLabel: l.settings,
+              onSelect: busy ? null : _goToPage,
+              onSettings: busy ? null : _openSettings,
+            ),
+            if (overlay != null) overlay,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The camera page. Kept alive so swiping away only pauses the session.
+class _CameraPage extends ConsumerStatefulWidget {
+  const _CameraPage({required this.controller, required this.labels});
+  final SceneCameraController controller;
+  final Map<String, String> labels;
+
+  @override
+  ConsumerState<_CameraPage> createState() => _CameraPageState();
+}
+
+class _CameraPageState extends ConsumerState<_CameraPage> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    if (!ref.watch(useNativeCameraProvider)) {
+      return const ColoredBox(key: Key('sceneCameraPage'), color: Colors.black);
+    }
+    return ColoredBox(
+      key: const Key('sceneCameraPage'),
+      color: Colors.black,
+      child: SceneCameraView(controller: widget.controller, labels: widget.labels),
+    );
+  }
+}
+
+/// Library · Camera · Create labels on top of the pager, plus the settings button.
+class _PageSwitcher extends StatelessWidget {
+  const _PageSwitcher(
+      {required this.page,
+      required this.labels,
+      required this.settingsLabel,
+      required this.onSelect,
+      required this.onSettings});
+  final int page;
+  final List<String> labels;
+  final String settingsLabel;
+  final ValueChanged<int>? onSelect;
+  final VoidCallback? onSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: SafeArea(
+        bottom: false,
+        child: SizedBox(
+          height: 64,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: AppColors.bg.withOpacity(0.7),
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < labels.length; i++)
+                      Semantics(
+                        button: true,
+                        selected: i == page,
+                        label: labels[i],
+                        excludeSemantics: true,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(24),
+                          onTap: onSelect == null ? null : () => onSelect!(i),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+                              child: Center(
+                                child: Text(labels[i],
+                                    style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: i == page ? FontWeight.w700 : FontWeight.w500,
+                                        color: i == page ? AppColors.primary : AppColors.textSecondary)),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Positioned(
+                right: AppSpace.lg,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(color: AppColors.bg.withOpacity(0.7), shape: BoxShape.circle),
+                  child: IconButton(
+                    key: const Key('settingsButton'),
+                    tooltip: settingsLabel,
+                    icon: const Icon(Icons.settings_outlined),
+                    onPressed: onSettings,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _EditTab extends StatelessWidget {
@@ -148,7 +396,6 @@ class _EditTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final cameraFirst = Theme.of(context).platform == TargetPlatform.iOS;
     final tools = <(_Tool, bool, VoidCallback?)>[
       (_Tool(Icons.auto_fix_high, l.toolAutoEnhance), true, onImport),
       (_Tool(Icons.content_cut, l.toolTrim), false, null),
@@ -160,30 +407,31 @@ class _EditTab extends StatelessWidget {
       (_Tool(Icons.person_remove_outlined, l.toolRemoveBg), false, null),
       (_Tool(Icons.music_note_outlined, l.toolAudio), false, null),
     ];
-    final cameraCard = _ActionCard(
-      key: const Key('sceneCameraButton'),
-      icon: Icons.camera_alt_outlined,
-      label: l.sceneCamera,
-      onTap: onCamera,
-      primary: cameraFirst,
-    );
+    final onCamera = this.onCamera;
     final videoCard = _ActionCard(
       key: const Key('selectVideoButton'),
       icon: Icons.add,
       label: l.newVideo,
       onTap: onImport,
-      primary: !cameraFirst,
+      primary: true,
     );
     return SafeArea(
       child: ListView(
         padding: const EdgeInsets.fromLTRB(
             AppSpace.lg, AppSpace.lg, AppSpace.lg, AppSpace.xl),
         children: [
-          _Header(l: l, cameraFirst: cameraFirst),
+          _Header(l: l),
           const SizedBox(height: AppSpace.xl),
-          cameraFirst ? cameraCard : videoCard,
-          const SizedBox(height: AppSpace.md),
-          cameraFirst ? videoCard : cameraCard,
+          videoCard,
+          if (onCamera != null) ...[
+            const SizedBox(height: AppSpace.md),
+            _ActionCard(
+              key: const Key('sceneCameraButton'),
+              icon: Icons.camera_alt_outlined,
+              label: l.sceneCamera,
+              onTap: onCamera,
+            ),
+          ],
           const SizedBox(height: AppSpace.xl),
           Text(l.toolSectionTitle,
               style: Theme.of(context).textTheme.titleLarge),
@@ -209,9 +457,8 @@ class _Tool {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.l, required this.cameraFirst});
+  const _Header({required this.l});
   final AppLocalizations l;
-  final bool cameraFirst;
 
   @override
   Widget build(BuildContext context) {
@@ -228,10 +475,10 @@ class _Header extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpace.xl),
-        Text(cameraFirst ? l.cameraHeroTitle : l.heroTitle,
+        Text(l.heroTitle,
             style: theme.textTheme.headlineMedium?.copyWith(fontSize: 28)),
         const SizedBox(height: AppSpace.sm),
-        Text(cameraFirst ? l.cameraHeroBody : l.heroBody,
+        Text(l.heroBody,
             style: theme.textTheme.bodyMedium
                 ?.copyWith(color: AppColors.textSecondary)),
       ],
