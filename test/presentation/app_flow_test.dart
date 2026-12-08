@@ -85,8 +85,8 @@ void main() {
     await pumpApp(tester, engine: FakeEngine());
     expect(find.text('Capture the moment your way'), findsOneWidget);
     expect(
-      tester.getTopLeft(find.byKey(const Key('sceneCameraButton'))).dx,
-      lessThan(tester.getTopLeft(find.byKey(const Key('selectVideoButton'))).dx),
+      tester.getTopLeft(find.byKey(const Key('sceneCameraButton'))).dy,
+      lessThan(tester.getTopLeft(find.byKey(const Key('selectVideoButton'))).dy),
     );
     await tester.tap(find.byKey(const Key('sceneCameraButton')));
     await tester.pump();

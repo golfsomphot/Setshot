@@ -1,33 +1,20 @@
 import 'package:flutter/material.dart';
 
-/// Monochrome design tokens modelled on CapCut's layout (our own branding):
-/// light (white) for Home / Library / Me, dark for the editor and export flow.
-///
-/// [AppColors] = dark editor palette (used directly by editor widgets).
+/// Dark design tokens for the whole app, taken from the Decoze UI kit
+/// (neon-yellow accent on charcoal) with our own branding and content.
+/// Greys sampled from the kit preview image; confirm against the Figma file.
 abstract final class AppColors {
-  static const bg = Color(0xFF101010);
+  static const bg = Color(0xFF313437);
   static const previewBg = Color(0xFF000000);
-  static const surface = Color(0xFF1A1A1A);
-  static const surfaceRaised = Color(0xFF262626);
-  static const divider = Color(0xFF2E2E2E);
-  static const primary = Color(0xFFFFFFFF);
-  static const onPrimary = Color(0xFF000000);
+  static const surface = Color(0xFF393D41);
+  static const surfaceRaised = Color(0xFF45494D);
+  static const divider = Color(0xFF5A5D5F);
+  static const primary = Color(0xFFEAFF44);
+  static const onPrimary = Color(0xFF181818);
   static const textPrimary = Color(0xFFFFFFFF);
-  static const textSecondary = Color(0xFF8E8E93);
-  static const error = Color(0xFFFF453A);
-}
-
-/// Light palette for the Home / Library / Me tabs.
-abstract final class LightColors {
-  static const bg = Color(0xFFFFFFFF);
-  static const surface = Color(0xFFF4F4F5);
-  static const surfaceRaised = Color(0xFFEBEBED);
-  static const divider = Color(0xFFE2E2E4);
-  static const primary = Color(0xFF000000);
-  static const onPrimary = Color(0xFFFFFFFF);
-  static const textPrimary = Color(0xFF000000);
-  static const textSecondary = Color(0xFF8A8A8E);
-  static const disabled = Color(0xFFC4C4C7);
+  static const textSecondary = Color(0xFFA0A2A3);
+  static const disabled = Color(0xFF757779);
+  static const error = Color(0xFFFF5252);
 }
 
 abstract final class AppRadius {
@@ -55,13 +42,14 @@ abstract final class AppMotion {
 }
 
 TextTheme _text(Color primary, Color secondary) => TextTheme(
-      headlineMedium: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: primary, height: 1.2),
-      titleLarge: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: primary),
-      titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: primary),
+      headlineMedium:
+          TextStyle(fontSize: 32, fontWeight: FontWeight.w700, color: primary, height: 1.2, letterSpacing: -0.5),
+      titleLarge: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: primary, height: 1.2, letterSpacing: -0.5),
+      titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: primary, height: 1.375),
       bodyLarge: TextStyle(fontSize: 16, color: primary),
-      bodyMedium: TextStyle(fontSize: 14, color: primary),
-      bodySmall: TextStyle(fontSize: 12, color: secondary),
-      labelLarge: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+      bodyMedium: TextStyle(fontSize: 14, color: primary, height: 1.43),
+      bodySmall: TextStyle(fontSize: 12, color: secondary, height: 1.33),
+      labelLarge: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: 0.5),
       labelMedium: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
       labelSmall: TextStyle(fontSize: 12, color: secondary),
     );
@@ -92,9 +80,10 @@ ThemeData _build({
     onError: Colors.white,
   );
   final text = _text(textPrimary, textSecondary);
-  final buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.button));
+  const buttonShape = StadiumBorder();
   return ThemeData(
     useMaterial3: true,
+    fontFamily: 'Inter',
     brightness: brightness,
     colorScheme: scheme,
     scaffoldBackgroundColor: bg,
@@ -124,7 +113,7 @@ ThemeData _build({
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: textPrimary,
-        side: BorderSide(color: divider),
+        side: BorderSide(color: textSecondary),
         minimumSize: const Size(48, 48),
         shape: buttonShape,
         textStyle: text.labelLarge,
@@ -139,7 +128,7 @@ ThemeData _build({
     sliderTheme: SliderThemeData(
       activeTrackColor: primary,
       inactiveTrackColor: divider,
-      thumbColor: brightness == Brightness.dark ? Colors.white : Colors.black,
+      thumbColor: primary,
       overlayColor: primary.withOpacity(0.12),
       valueIndicatorColor: raised,
       valueIndicatorTextStyle: TextStyle(color: textPrimary),
@@ -165,7 +154,7 @@ ThemeData _build({
       labelStyle: text.labelMedium?.copyWith(color: textPrimary),
       secondaryLabelStyle: text.labelMedium?.copyWith(color: onPrimary),
       side: BorderSide.none,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.button)),
+      shape: const StadiumBorder(),
       showCheckmark: false,
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
@@ -184,27 +173,28 @@ ThemeData _build({
       labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
             fontSize: 12,
             fontWeight: s.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w400,
-            color: s.contains(WidgetState.selected) ? textPrimary : textSecondary,
+            color: s.contains(WidgetState.selected) ? primary : textSecondary,
           )),
       iconTheme: WidgetStateProperty.resolveWith(
-          (s) => IconThemeData(color: s.contains(WidgetState.selected) ? textPrimary : textSecondary, size: 26)),
+          (s) => IconThemeData(color: s.contains(WidgetState.selected) ? primary : textSecondary, size: 26)),
     ),
     snackBarTheme: SnackBarThemeData(
-      backgroundColor: brightness == Brightness.dark ? AppColors.surfaceRaised : const Color(0xFF1C1C1E),
+      backgroundColor: raised,
       contentTextStyle: const TextStyle(color: Colors.white),
-      actionTextColor: Colors.white,
+      actionTextColor: primary,
       behavior: SnackBarBehavior.floating,
     ),
     dialogTheme: DialogTheme(
       backgroundColor: surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.card)),
     ),
-    radioTheme: RadioThemeData(fillColor: WidgetStateProperty.all(textPrimary)),
+    radioTheme: RadioThemeData(
+      fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? primary : textSecondary),
+    ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: primary),
   );
 }
 
-/// Dark editor / export theme.
 ThemeData buildAppTheme() => _build(
       brightness: Brightness.dark,
       bg: AppColors.bg,
@@ -215,17 +205,4 @@ ThemeData buildAppTheme() => _build(
       onPrimary: AppColors.onPrimary,
       textPrimary: AppColors.textPrimary,
       textSecondary: AppColors.textSecondary,
-    );
-
-/// Light Home / Library / Me theme.
-ThemeData buildLightTheme() => _build(
-      brightness: Brightness.light,
-      bg: LightColors.bg,
-      surface: LightColors.surface,
-      raised: LightColors.surfaceRaised,
-      divider: LightColors.divider,
-      primary: LightColors.primary,
-      onPrimary: LightColors.onPrimary,
-      textPrimary: LightColors.textPrimary,
-      textSecondary: LightColors.textSecondary,
     );

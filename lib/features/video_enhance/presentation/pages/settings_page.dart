@@ -37,7 +37,7 @@ class SettingsPage extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
           child: Card(
-            color: LightColors.surface,
+            color: AppColors.surface,
             elevation: 0,
             child: Padding(
               padding: const EdgeInsets.all(AppSpace.lg),

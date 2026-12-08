@@ -691,7 +691,7 @@ class _NoticeOverlay extends StatelessWidget {
                     liveRegion: true,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: const Color(0xE6262626),
+                        color: AppColors.surfaceRaised.withOpacity(0.9),
                         borderRadius: BorderRadius.circular(AppRadius.button),
                       ),
                       child: Padding(

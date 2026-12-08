@@ -93,9 +93,8 @@ class _HomePageState extends ConsumerState<HomePage> {
       const SettingsPage(embedded: true),
     ];
 
-    // The Create tab starts with a dark header; Library and Me are white.
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: _tab == 0 ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      value: SystemUiOverlayStyle.light,
       child: Scaffold(
         body: Stack(
           children: [
@@ -111,7 +110,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         ),
         bottomNavigationBar: DecoratedBox(
           decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: LightColors.divider))),
+              border: Border(top: BorderSide(color: AppColors.divider))),
           child: NavigationBar(
             selectedIndex: _tab,
             onDestinationSelected: busy
@@ -161,66 +160,44 @@ class _EditTab extends StatelessWidget {
       (_Tool(Icons.person_remove_outlined, l.toolRemoveBg), false, null),
       (_Tool(Icons.music_note_outlined, l.toolAudio), false, null),
     ];
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(child: _Hero(l: l, cameraFirst: cameraFirst)),
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(
-              AppSpace.lg, AppSpace.xl, AppSpace.lg, 0),
-          sliver: SliverToBoxAdapter(
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: _BigCard(
-                      key: Key(cameraFirst ? 'sceneCameraButton' : 'selectVideoButton'),
-                      icon: cameraFirst ? Icons.camera_alt_outlined : Icons.add,
-                      label: cameraFirst ? l.sceneCamera : l.newVideo,
-                      onTap: cameraFirst ? onCamera : onImport,
-                      primary: true,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpace.md),
-                  Expanded(
-                    flex: 2,
-                    child: _BigCard(
-                      key: Key(cameraFirst ? 'selectVideoButton' : 'sceneCameraButton'),
-                      icon: cameraFirst ? Icons.add : Icons.camera_alt_outlined,
-                      label: cameraFirst ? l.newVideo : l.sceneCamera,
-                      onTap: cameraFirst ? onImport : onCamera,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+    final cameraCard = _ActionCard(
+      key: const Key('sceneCameraButton'),
+      icon: Icons.camera_alt_outlined,
+      label: l.sceneCamera,
+      onTap: onCamera,
+      primary: cameraFirst,
+    );
+    final videoCard = _ActionCard(
+      key: const Key('selectVideoButton'),
+      icon: Icons.add,
+      label: l.newVideo,
+      onTap: onImport,
+      primary: !cameraFirst,
+    );
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(
+            AppSpace.lg, AppSpace.lg, AppSpace.lg, AppSpace.xl),
+        children: [
+          _Header(l: l, cameraFirst: cameraFirst),
+          const SizedBox(height: AppSpace.xl),
+          cameraFirst ? cameraCard : videoCard,
+          const SizedBox(height: AppSpace.md),
+          cameraFirst ? videoCard : cameraCard,
+          const SizedBox(height: AppSpace.xl),
+          Text(l.toolSectionTitle,
+              style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: AppSpace.md),
+          Wrap(
+            spacing: AppSpace.sm,
+            runSpacing: AppSpace.sm,
+            children: [
+              for (final t in tools)
+                _ToolChip(tool: t.$1, enabled: t.$2, onTap: t.$3),
+            ],
           ),
-        ),
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(
-              AppSpace.lg, AppSpace.xl, AppSpace.lg, 0),
-          sliver: SliverToBoxAdapter(
-            child: Text(l.toolSectionTitle,
-                style: Theme.of(context).textTheme.titleLarge),
-          ),
-        ),
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(
-              AppSpace.sm, AppSpace.sm, AppSpace.sm, AppSpace.xl),
-          sliver: SliverGrid(
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 160,
-              mainAxisExtent: 96,
-            ),
-            delegate: SliverChildBuilderDelegate(
-              (context, i) => _ToolTile(
-                  tool: tools[i].$1, enabled: tools[i].$2, onTap: tools[i].$3),
-              childCount: tools.length,
-            ),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -231,57 +208,40 @@ class _Tool {
   final String label;
 }
 
-/// A quiet header keeps the two actions immediately below it in focus.
-class _Hero extends StatelessWidget {
-  const _Hero({required this.l, required this.cameraFirst});
+class _Header extends StatelessWidget {
+  const _Header({required this.l, required this.cameraFirst});
   final AppLocalizations l;
   final bool cameraFirst;
 
   @override
   Widget build(BuildContext context) {
-    final top = MediaQuery.paddingOf(context).top;
-    final compact = MediaQuery.sizeOf(context).height < 720;
-    return Container(
-      padding: EdgeInsets.fromLTRB(AppSpace.lg + 4, top + AppSpace.lg,
-          AppSpace.lg, compact ? AppSpace.xl : 40),
-      decoration: const BoxDecoration(
-        color: Color(0xFF141414),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.play_arrow_rounded,
-                  color: Colors.white, size: 28),
-              const SizedBox(width: AppSpace.sm),
-              Text(l.appTitle,
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700)),
-              const Spacer(),
-            ],
-          ),
-          SizedBox(height: compact ? AppSpace.lg : 36),
-          Text(cameraFirst ? l.cameraHeroTitle : l.heroTitle,
-              style: TextStyle(
-                  color: Colors.white,
-                  fontSize: compact ? 20 : 26,
-                  fontWeight: FontWeight.w700,
-                  height: 1.2)),
-          const SizedBox(height: AppSpace.sm),
-          Text(cameraFirst ? l.cameraHeroBody : l.heroBody,
-              style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 14)),
-        ],
-      ),
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.play_arrow_rounded,
+                color: AppColors.primary, size: 28),
+            const SizedBox(width: AppSpace.sm),
+            Text(l.appTitle, style: theme.textTheme.titleLarge),
+          ],
+        ),
+        const SizedBox(height: AppSpace.xl),
+        Text(cameraFirst ? l.cameraHeroTitle : l.heroTitle,
+            style: theme.textTheme.headlineMedium?.copyWith(fontSize: 28)),
+        const SizedBox(height: AppSpace.sm),
+        Text(cameraFirst ? l.cameraHeroBody : l.heroBody,
+            style: theme.textTheme.bodyMedium
+                ?.copyWith(color: AppColors.textSecondary)),
+      ],
     );
   }
 }
 
-class _BigCard extends StatelessWidget {
-  const _BigCard(
+/// Full-width action: one tap target per task, the main one in the accent colour.
+class _ActionCard extends StatelessWidget {
+  const _ActionCard(
       {super.key,
       required this.icon,
       required this.label,
@@ -294,37 +254,47 @@ class _BigCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final foreground = primary ? AppColors.onPrimary : AppColors.textPrimary;
+    final badge = primary ? AppColors.onPrimary : AppColors.surface;
+    const badgeIcon = AppColors.primary;
     return Semantics(
       button: true,
       label: label,
       excludeSemantics: true,
       child: Material(
-        color: primary ? const Color(0xFF141414) : LightColors.surface,
+        color: primary ? AppColors.primary : AppColors.surfaceRaised,
         borderRadius: BorderRadius.circular(AppRadius.card),
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadius.card),
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-                vertical: AppSpace.lg, horizontal: AppSpace.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Icon(icon,
-                    color: primary ? Colors.white : Colors.black, size: 30),
-                const SizedBox(height: AppSpace.xl),
-                Text(
-                  label,
-                  textAlign: TextAlign.start,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: primary ? Colors.white : Colors.black,
-                        fontSize: 17,
-                      ),
-                ),
-              ],
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 88),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                  vertical: AppSpace.md, horizontal: AppSpace.lg),
+              child: Row(
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(color: badge, shape: BoxShape.circle),
+                    child: Icon(icon, color: badgeIcon, size: 28),
+                  ),
+                  const SizedBox(width: AppSpace.lg),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          color: foreground,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: foreground),
+                ],
+              ),
             ),
           ),
         ),
@@ -333,8 +303,8 @@ class _BigCard extends StatelessWidget {
   }
 }
 
-class _ToolTile extends StatelessWidget {
-  const _ToolTile(
+class _ToolChip extends StatelessWidget {
+  const _ToolChip(
       {required this.tool, required this.enabled, required this.onTap});
   final _Tool tool;
   final bool enabled;
@@ -343,53 +313,49 @@ class _ToolTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final color = enabled ? LightColors.textPrimary : LightColors.disabled;
-    return InkWell(
-      borderRadius: BorderRadius.circular(AppRadius.button),
-      onTap: enabled
-          ? onTap
-          : () => ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(SnackBar(content: Text(l.comingSoonMessage))),
-      child: Semantics(
-        button: true,
-        enabled: enabled,
-        label: enabled ? tool.label : '${tool.label} (${l.comingSoon})',
-        excludeSemantics: true,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Icon(tool.icon, size: 30, color: color),
-                if (!enabled)
-                  Positioned(
-                    right: -26,
-                    top: -8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 5, vertical: 1),
-                      decoration: BoxDecoration(
-                        color: LightColors.surfaceRaised,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(l.comingSoon,
-                          style: const TextStyle(
-                              fontSize: 9, color: LightColors.textSecondary)),
-                    ),
+    final color = enabled ? AppColors.primary : AppColors.disabled;
+    final labelColor = enabled ? AppColors.textPrimary : AppColors.disabled;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: enabled ? tool.label : '${tool.label} (${l.comingSoon})',
+      excludeSemantics: true,
+      child: Material(
+        color: Colors.transparent,
+        shape: StadiumBorder(
+            side: BorderSide(color: enabled ? AppColors.primary : AppColors.divider)),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: enabled
+              ? onTap
+              : () => ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(SnackBar(content: Text(l.comingSoonMessage))),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(tool.icon, size: 20, color: color),
+                  const SizedBox(width: AppSpace.sm),
+                  Flexible(
+                    child: Text(tool.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 14, color: labelColor)),
                   ),
-              ],
+                  if (!enabled) ...[
+                    const SizedBox(width: AppSpace.sm),
+                    Text(l.comingSoon,
+                        style: const TextStyle(
+                            fontSize: 11, color: AppColors.textSecondary)),
+                  ],
+                ],
+              ),
             ),
-            const SizedBox(height: AppSpace.sm),
-            Text(
-              tool.label,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 14, color: color),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -420,7 +386,7 @@ class _LibraryTab extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const Icon(Icons.video_library_outlined,
-                        size: 56, color: LightColors.disabled),
+                        size: 56, color: AppColors.disabled),
                     const SizedBox(height: AppSpace.lg),
                     Text(l.libraryEmptyTitle,
                         style: theme.textTheme.titleMedium),
@@ -449,12 +415,12 @@ class _ImportOverlay extends StatelessWidget {
     final l = AppLocalizations.of(context);
     return Positioned.fill(
       child: ColoredBox(
-        color: const Color(0xE6FFFFFF),
+        color: AppColors.bg.withOpacity(0.9),
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const CircularProgressIndicator(color: Colors.black),
+              const CircularProgressIndicator(),
               const SizedBox(height: AppSpace.lg),
               Text(message, key: const Key('importProgressMessage')),
               const SizedBox(height: AppSpace.lg),

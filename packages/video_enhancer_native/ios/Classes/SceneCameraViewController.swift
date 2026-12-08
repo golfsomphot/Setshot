@@ -182,7 +182,7 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
         shutterButton.backgroundColor = .white
         shutterButton.layer.cornerRadius = 38
         shutterButton.layer.borderWidth = 5
-        shutterButton.layer.borderColor = UIColor.darkGray.cgColor
+        shutterButton.layer.borderColor = UIColor.cameraAccent.cgColor
         shutterButton.accessibilityLabel = label("shutter")
         shutterButton.addTarget(self, action: #selector(capturePhoto), for: .touchUpInside)
         shutterButton.isEnabled = false
@@ -299,10 +299,10 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
         let button = UIButton(type: .system)
         var configuration = UIButton.Configuration.plain()
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 14)
-        configuration.baseForegroundColor = selected ? .black : .white
+        configuration.baseForegroundColor = selected ? UIColor.cameraAccentInk : .white
         button.configuration = configuration
         button.setTitle(text, for: .normal)
-        button.backgroundColor = selected ? .white : UIColor.black.withAlphaComponent(0.65)
+        button.backgroundColor = selected ? UIColor.cameraAccent : UIColor.black.withAlphaComponent(0.65)
         button.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
         button.layer.cornerRadius = 20
         button.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
@@ -313,7 +313,7 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
         let button = UIButton(type: .system)
         var configuration = UIButton.Configuration.plain()
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 14)
-        configuration.baseForegroundColor = selected ? .white : UIColor.white.withAlphaComponent(0.6)
+        configuration.baseForegroundColor = selected ? UIColor.cameraAccent : UIColor.white.withAlphaComponent(0.6)
         button.configuration = configuration
         button.setTitle(text, for: .normal)
         button.titleLabel?.font = .systemFont(ofSize: 15, weight: selected ? .semibold : .medium)
@@ -416,11 +416,11 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
             let active = index == selected
             var configuration = button.configuration
             if row === modeRow {
-                configuration?.baseForegroundColor = active ? .white : UIColor.white.withAlphaComponent(0.6)
+                configuration?.baseForegroundColor = active ? UIColor.cameraAccent : UIColor.white.withAlphaComponent(0.6)
                 button.titleLabel?.font = .systemFont(ofSize: 15, weight: active ? .semibold : .medium)
             } else {
-                button.backgroundColor = active ? .white : UIColor.black.withAlphaComponent(0.65)
-                configuration?.baseForegroundColor = active ? .black : .white
+                button.backgroundColor = active ? UIColor.cameraAccent : UIColor.black.withAlphaComponent(0.65)
+                configuration?.baseForegroundColor = active ? UIColor.cameraAccentInk : .white
             }
             button.configuration = configuration
         }
@@ -665,4 +665,10 @@ private final class ScenePhotoCapture: NSObject, AVCapturePhotoCaptureDelegate {
             }
         }
     }
+}
+
+private extension UIColor {
+    /// Same accent as the Flutter theme (AppColors.primary / onPrimary).
+    static let cameraAccent = UIColor(red: 0xEA / 255.0, green: 0xFF / 255.0, blue: 0x44 / 255.0, alpha: 1)
+    static let cameraAccentInk = UIColor(red: 0x18 / 255.0, green: 0x18 / 255.0, blue: 0x18 / 255.0, alpha: 1)
 }
