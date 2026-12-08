@@ -12,6 +12,7 @@ public class VideoEnhancerNativePlugin: NSObject, FlutterPlugin, FlutterStreamHa
     private var eventSink: FlutterEventSink?
     private let preview = PreviewEngine()
     private var picker: VideoPickerCoordinator?
+    private var camera: SceneCameraViewController?
     private var backgroundObserver: NSObjectProtocol?
 
     public static func register(with registrar: FlutterPluginRegistrar) {
@@ -75,6 +76,18 @@ public class VideoEnhancerNativePlugin: NSObject, FlutterPlugin, FlutterStreamHa
                 return result(FlutterError(code: "INVALID_MEDIA", message: "missing destinationDir", details: nil))
             }
             pickVideo(destinationDir: dir, result: result)
+        case "openSceneCamera":
+            guard camera == nil, let root = topViewController() else {
+                return result(FlutterError(code: "CAMERA_BUSY", message: "camera unavailable", details: nil))
+            }
+            let labels = args as? [String: String] ?? [:]
+            let controller = SceneCameraViewController(labels: labels) { [weak self] in
+                result(nil)
+                self?.camera = nil
+            }
+            camera = controller
+            controller.modalPresentationStyle = .fullScreen
+            root.present(controller, animated: true)
         case "inspect":
             let path = args["path"] as? String ?? ""
             runAsync(result) { try await VideoInspector.inspect(path: path) }

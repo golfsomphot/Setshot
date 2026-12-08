@@ -2,8 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSCameraUsageDescription</key>
+	<string>ClipLift uses the camera to take photos with scene presets.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>ClipLift saves your enhanced videos to your photo library.</string>
+	<string>ClipLift saves your photos and enhanced videos to your photo library.</string>
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>en</string>

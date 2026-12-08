@@ -28,6 +28,10 @@ class VideoEnhancerNative {
   Future<String?> pickVideo(String destinationDir) =>
       _methods.invokeMethod<String>('pickVideo', {'destinationDir': destinationDir});
 
+  /// Opens the iPhone scene camera and returns when it closes.
+  Future<void> openSceneCamera(Map<String, String> labels) =>
+      _methods.invokeMethod<void>('openSceneCamera', labels);
+
   Future<Map<String, Object?>> inspect(String path) => _invokeMap('inspect', {'path': path});
 
   Future<Map<String, Object?>> analyze(String path, {int maxFrames = 8, int maxEdge = 360}) =>

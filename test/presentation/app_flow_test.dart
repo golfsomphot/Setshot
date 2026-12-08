@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cliplift/app/app.dart';
@@ -50,6 +52,7 @@ void main() {
     await pumpApp(tester, engine: FakeEngine());
     expect(find.text('ClipLift'), findsOneWidget);
     expect(find.text('New video'), findsOneWidget);
+    expect(find.byKey(const Key('sceneCameraButton')), findsOneWidget);
     expect(find.text('Works offline · videos never leave your phone'), findsOneWidget);
     // CapCut-style bottom navigation: Edit · Library · Me.
     expect(find.byType(NavigationBar), findsOneWidget);
@@ -63,7 +66,45 @@ void main() {
     expect(find.text('Temporary video files'), findsOneWidget);
     expect(find.byKey(const Key('appStorageValue')), findsOneWidget);
     expect(find.text('12 MB'), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const Key('appVersionTile')), 200);
+    await settle(tester);
     expect(find.text('1.0.0 (1)'), findsOneWidget);
+  });
+
+  testWidgets('scene camera opens directly from the home card on iPhone', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    MethodCall? opened;
+    const channel = MethodChannel('video_enhancer_native/methods');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      opened = call;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+
+    await pumpApp(tester, engine: FakeEngine());
+    expect(find.text('Capture the moment your way'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byKey(const Key('sceneCameraButton'))).dx,
+      lessThan(tester.getTopLeft(find.byKey(const Key('selectVideoButton'))).dx),
+    );
+    await tester.tap(find.byKey(const Key('sceneCameraButton')));
+    await tester.pump();
+    expect(opened?.method, 'openSceneCamera');
+    expect((opened?.arguments as Map)['concert'], 'Concert');
+    expect((opened?.arguments as Map)['title'], 'Scene camera');
+    expect(find.text('New video'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('scene camera explains iPhone availability on Android', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await pumpApp(tester, engine: FakeEngine());
+    await tester.tap(find.byKey(const Key('sceneCameraButton')));
+    await tester.pump();
+    expect(find.text('Scene camera is available on iPhone.'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
   });
 
   testWidgets('Me storage and version fit a compact phone with larger text', (tester) async {
@@ -120,6 +161,22 @@ void main() {
     await tester.tap(find.byKey(const Key('confirmResetButton')));
     await settle(tester);
     expect(find.text('Reset adjustments?'), findsNothing);
+  });
+
+  testWidgets('editor menu scrolls to upcoming tools without opening a panel', (tester) async {
+    await pumpApp(tester, engine: FakeEngine(), size: const Size(320, 568), textScale: 1.3);
+    await importVideo(tester);
+    expect(find.byKey(const Key('tool_enhance')), findsOneWidget);
+    expect(find.byKey(const Key('timelineScroll')), findsOneWidget);
+
+    await tester.drag(find.byKey(const Key('editorToolMenu')), const Offset(-350, 0));
+    await settle(tester);
+    expect(find.byKey(const Key('tool_audio')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tool_audio')));
+    await tester.pump();
+    expect(find.text('This tool is coming in a later update.'), findsOneWidget);
+    expect(find.byKey(const Key('timelineScroll')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('editor close returns through the tool panel and confirms unsaved edits', (tester) async {

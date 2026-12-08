@@ -486,43 +486,67 @@ class _Toolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final items = [
+    final items = <(Key, IconData, String, VoidCallback?)>[
       (const Key('tool_enhance'), Icons.auto_fix_high, l.toolEnhance, () => onTool(EditorTool.enhance)),
       (const Key('tool_adjust'), Icons.tune, l.toolAdjust, () => onTool(EditorTool.adjust)),
       (const Key('tool_compare'), Icons.compare, l.toolCompare, () => onTool(EditorTool.compare)),
       (const Key('resetButton'), Icons.restart_alt, l.reset, onReset),
+      (const Key('tool_trim'), Icons.content_cut, l.toolTrim, null),
+      (const Key('tool_speed'), Icons.speed, l.toolSpeed, null),
+      (const Key('tool_audio'), Icons.music_note_outlined, l.toolAudio, null),
+      (const Key('tool_text'), Icons.text_fields, l.toolText, null),
+      (const Key('tool_stickers'), Icons.emoji_emotions_outlined, l.toolStickers, null),
+      (const Key('tool_overlay'), Icons.layers_outlined, l.toolOverlay, null),
+      (const Key('tool_effects'), Icons.auto_awesome_outlined, l.toolEffects, null),
+      (const Key('tool_captions'), Icons.closed_caption_outlined, l.toolCaptions, null),
+      (const Key('tool_filters'), Icons.filter_vintage_outlined, l.toolFilters, null),
+      (const Key('tool_crop'), Icons.crop, l.toolCrop, null),
+      (const Key('tool_canvas'), Icons.aspect_ratio_outlined, l.toolCanvas, null),
+      (const Key('tool_background'), Icons.wallpaper_outlined, l.toolBackground, null),
+      (const Key('tool_remove_bg'), Icons.person_remove_outlined, l.toolRemoveBg, null),
     ];
     return Container(
-      height: 72,
+      height: 80,
       decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppColors.divider))),
-      child: Row(
-        children: [
-          for (final it in items)
-            Expanded(
-              child: InkWell(
-                key: it.$1,
-                onTap: it.$4,
-                child: Semantics(
-                  button: true,
-                  label: it.$3,
-                  excludeSemantics: true,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(it.$2, size: 26, color: AppColors.textPrimary),
-                      const SizedBox(height: AppSpace.xs),
-                      Text(
-                        it.$3,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12, color: AppColors.textPrimary),
-                      ),
-                    ],
-                  ),
+      child: ListView.builder(
+        key: const Key('editorToolMenu'),
+        scrollDirection: Axis.horizontal,
+        itemCount: items.length,
+        itemBuilder: (context, index) {
+          final item = items[index];
+          final available = item.$4 != null;
+          return SizedBox(
+            width: 80,
+            child: InkWell(
+              key: item.$1,
+              onTap: item.$4 ?? () {
+                final messenger = ScaffoldMessenger.of(context);
+                messenger.hideCurrentSnackBar();
+                messenger.showSnackBar(SnackBar(content: Text(l.comingSoonMessage)));
+              },
+              child: Semantics(
+                button: true,
+                label: available ? item.$3 : '${item.$3} (${l.comingSoon})',
+                excludeSemantics: true,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(item.$2, size: 26, color: available ? AppColors.textPrimary : AppColors.textSecondary),
+                    const SizedBox(height: AppSpace.xs),
+                    Text(
+                      item.$3,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11, color: available ? AppColors.textPrimary : AppColors.textSecondary),
+                    ),
+                    if (!available)
+                      Text(l.comingSoon, style: const TextStyle(fontSize: 10, color: AppColors.textSecondary)),
+                  ],
                 ),
               ),
             ),
-        ],
+          );
+        },
       ),
     );
   }
