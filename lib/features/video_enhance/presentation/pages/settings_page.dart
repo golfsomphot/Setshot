@@ -11,47 +11,121 @@ import '../../application/openai_camera_advisor.dart';
 import '../../application/providers.dart';
 
 /// Local app information and settings for the Me tab.
-class SettingsPage extends ConsumerWidget {
+class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key, this.embedded = false});
 
   /// Shown as the "Me" tab (no app bar back button).
   final bool embedded;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends ConsumerState<SettingsPage> {
+  // Mock preferences (UI preview until wired to persistent storage).
+  String _defaultResolution = '1080p';
+  String _defaultFps = '30 FPS';
+  bool _autoSaveToPhotos = false;
+  bool _cameraGrid = true;
+  bool _lockWhiteBalance = false;
+  bool _hapticFeedback = true;
+
+  String _tr(BuildContext context, String th, String en) =>
+      Localizations.localeOf(context).languageCode == 'th' ? th : en;
+
+  Future<void> _pickOption({
+    required String title,
+    required List<(String value, String label)> options,
+    required String current,
+    required ValueChanged<String> onSelected,
+  }) async {
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.sm, AppSpace.lg, AppSpace.sm),
+              child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+            ),
+            for (final opt in options)
+              ListTile(
+                title: Text(opt.$2),
+                trailing: opt.$1 == current ? const Icon(Icons.check, color: AppColors.primary) : null,
+                onTap: () => Navigator.pop(context, opt.$1),
+              ),
+            const SizedBox(height: AppSpace.sm),
+          ],
+        ),
+      ),
+    );
+    if (picked != null && mounted) onSelected(picked);
+  }
+
+  Future<void> _pickLanguage(AppLocalizations l, String? current) async {
+    final ctl = ref.read(appPreferencesProvider.notifier);
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.sm, AppSpace.lg, AppSpace.sm),
+              child: Text(l.settingsLanguage, style: Theme.of(context).textTheme.titleMedium),
+            ),
+            for (final opt in <(String, String)>[
+              ('system', l.languageSystem),
+              ('th', 'ไทย'),
+              ('en', 'English'),
+            ])
+              ListTile(
+                title: Text(opt.$2),
+                trailing: (current ?? 'system') == opt.$1
+                    ? const Icon(Icons.check, color: AppColors.primary)
+                    : null,
+                onTap: () => Navigator.pop(context, opt.$1),
+              ),
+            const SizedBox(height: AppSpace.sm),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    ctl.setLocale(picked == 'system' ? null : Locale(picked));
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final prefs = ref.watch(appPreferencesProvider);
     final storage = ref.watch(sessionStorageBytesProvider);
     final version = ref.watch(appVersionProvider);
     final ctl = ref.read(appPreferencesProvider.notifier);
-    final current = prefs.locale?.languageCode;
-
-    Widget languageTile(String? code, String label) => RadioListTile<String?>(
-          value: code,
-          groupValue: current,
-          title: Text(label),
-          onChanged: (v) => ctl.setLocale(v == null ? null : Locale(v)),
-        );
+    final currentLang = prefs.locale?.languageCode;
+    final langLabel = switch (currentLang) {
+      'th' => 'ไทย',
+      'en' => 'English',
+      _ => l.languageSystem,
+    };
 
     final list = ListView(
-      padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
+      padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.sm, AppSpace.lg, AppSpace.xl),
       children: [
-        _Header(l.appStorage),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
-          child: Card(
-            color: AppColors.surface,
-            elevation: 0,
-            child: Padding(
+        _SectionHeader(title: l.appStorage, icon: Icons.folder_outlined),
+        _GroupCard(
+          children: [
+            Padding(
               padding: const EdgeInsets.all(AppSpace.lg),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.folder_outlined),
-                      const SizedBox(width: AppSpace.sm),
                       Expanded(child: Text(l.appStorageUsed, style: theme.textTheme.titleMedium)),
                       IconButton(
                         key: const Key('refreshStorageButton'),
@@ -61,7 +135,6 @@ class SettingsPage extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: AppSpace.sm),
                   storage.when(
                     data: (bytes) => Text(
                       formatBytes(l, bytes),
@@ -76,56 +149,150 @@ class SettingsPage extends ConsumerWidget {
                 ],
               ),
             ),
-          ),
+          ],
         ),
-        const Divider(),
-        _Header(l.settingsLanguage),
-        languageTile(null, l.languageSystem),
-        languageTile('th', 'ไทย'),
-        languageTile('en', 'English'),
-        const Divider(),
-        SwitchListTile(
-          title: Text(l.settingsKeepAwake),
-          value: prefs.keepScreenAwake,
-          onChanged: ctl.setKeepScreenAwake,
-        ),
-        if (Theme.of(context).platform == TargetPlatform.iOS) ...[
-          const Divider(),
-          const _AiSection(),
-        ],
-        const Divider(),
-        _Header(l.settingsPrivacy),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: AppSpace.sm),
-          child: Text(l.privacyBody, style: theme.textTheme.bodyMedium),
-        ),
-        const Divider(),
-        _Header(l.settingsAbout),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: AppSpace.sm),
-          child: Text(l.aboutBody, style: theme.textTheme.bodyMedium),
-        ),
-        ListTile(
-          key: const Key('appVersionTile'),
-          title: Text(l.appVersion),
-          trailing: version.when(
-            data: (value) => Text(value),
-            loading: () => const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)),
-            error: (_, __) => TextButton(
-              onPressed: () => ref.invalidate(appVersionProvider),
-              child: Text(l.retry),
+
+        _SectionHeader(title: _tr(context, 'ทั่วไป', 'General'), icon: Icons.tune_outlined),
+        _GroupCard(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.language_outlined),
+              title: Text(l.settingsLanguage),
+              trailing: _TrailingValue(langLabel),
+              onTap: () => _pickLanguage(l, currentLang),
             ),
-          ),
+            const Divider(height: 1),
+            SwitchListTile(
+              secondary: const Icon(Icons.light_mode_outlined),
+              title: Text(l.settingsKeepAwake),
+              value: prefs.keepScreenAwake,
+              onChanged: ctl.setKeepScreenAwake,
+            ),
+          ],
+        ),
+
+        _SectionHeader(
+          title: _tr(context, 'การส่งออกและวิดีโอ', 'Export & Video'),
+          icon: Icons.movie_creation_outlined,
+          badge: _tr(context, 'ตัวอย่าง', 'Preview'),
+        ),
+        _GroupCard(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.high_quality_outlined),
+              title: Text(_tr(context, 'ความละเอียดเริ่มต้น', 'Default resolution')),
+              trailing: _TrailingValue(_defaultResolution),
+              onTap: () => _pickOption(
+                title: _tr(context, 'ความละเอียดเริ่มต้น', 'Default resolution'),
+                current: _defaultResolution,
+                options: const [('720p', '720p'), ('1080p', '1080p'), ('2K', '2K'), ('4K', '4K')],
+                onSelected: (v) => setState(() => _defaultResolution = v),
+              ),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.speed_outlined),
+              title: Text(_tr(context, 'อัตราเฟรมเริ่มต้น', 'Default frame rate')),
+              trailing: _TrailingValue(_defaultFps),
+              onTap: () => _pickOption(
+                title: _tr(context, 'อัตราเฟรมเริ่มต้น', 'Default frame rate'),
+                current: _defaultFps,
+                options: [
+                  ('source', _tr(context, 'ตามต้นฉบับ', 'Match source')),
+                  ('30 FPS', '30 FPS'),
+                  ('60 FPS', '60 FPS'),
+                ],
+                onSelected: (v) => setState(() => _defaultFps = v),
+              ),
+            ),
+            const Divider(height: 1),
+            SwitchListTile(
+              secondary: const Icon(Icons.save_alt_outlined),
+              title: Text(_tr(context, 'บันทึกลงคลังรูปอัตโนมัติ', 'Auto-save to Photos')),
+              subtitle: Text(_tr(context, 'บันทึกทันทีหลังส่งออกเสร็จ', 'Save automatically when export finishes'),
+                  style: theme.textTheme.bodySmall),
+              value: _autoSaveToPhotos,
+              onChanged: (v) => setState(() => _autoSaveToPhotos = v),
+            ),
+          ],
+        ),
+
+        _SectionHeader(
+          title: _tr(context, 'กล้อง', 'Camera'),
+          icon: Icons.camera_alt_outlined,
+          badge: _tr(context, 'ตัวอย่าง', 'Preview'),
+        ),
+        _GroupCard(
+          children: [
+            SwitchListTile(
+              secondary: const Icon(Icons.grid_on_outlined),
+              title: Text(_tr(context, 'เส้นตาราง 3×3', 'Grid lines (3×3)')),
+              value: _cameraGrid,
+              onChanged: (v) => setState(() => _cameraGrid = v),
+            ),
+            const Divider(height: 1),
+            SwitchListTile(
+              secondary: const Icon(Icons.wb_sunny_outlined),
+              title: Text(_tr(context, 'ล็อคสมดุลแสงขาวอัตโนมัติ', 'Auto-lock white balance')),
+              value: _lockWhiteBalance,
+              onChanged: (v) => setState(() => _lockWhiteBalance = v),
+            ),
+            const Divider(height: 1),
+            SwitchListTile(
+              secondary: const Icon(Icons.vibration_outlined),
+              title: Text(_tr(context, 'สั่นตอบสนองเมื่อกดถ่าย', 'Shutter haptic feedback')),
+              value: _hapticFeedback,
+              onChanged: (v) => setState(() => _hapticFeedback = v),
+            ),
+          ],
+        ),
+
+        if (Theme.of(context).platform == TargetPlatform.iOS) ...[
+          _SectionHeader(title: l.aiSectionTitle, icon: Icons.auto_awesome_outlined),
+          const _GroupCard(children: [_AiSection()]),
+        ],
+
+        _SectionHeader(title: l.settingsAbout, icon: Icons.info_outline),
+        _GroupCard(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.md, AppSpace.lg, AppSpace.sm),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(l.settingsPrivacy, style: theme.textTheme.titleMedium),
+                  const SizedBox(height: AppSpace.xs),
+                  Text(l.privacyBody, style: theme.textTheme.bodySmall),
+                  const SizedBox(height: AppSpace.md),
+                  Text(l.aboutBody, style: theme.textTheme.bodySmall),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              key: const Key('appVersionTile'),
+              title: Text(l.appVersion),
+              trailing: version.when(
+                data: (value) => Text(value, style: theme.textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary)),
+                loading: () => const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+                error: (_, __) => TextButton(
+                  onPressed: () => ref.invalidate(appVersionProvider),
+                  child: Text(l.retry),
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );
-    if (embedded) {
+
+    if (widget.embedded) {
       return SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, 0),
+              padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, AppSpace.xs),
               child: Text(l.navMe, style: theme.textTheme.headlineMedium),
             ),
             Expanded(child: list),
@@ -143,16 +310,89 @@ class SettingsPage extends ConsumerWidget {
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header(this.text);
-  final String text;
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.title, required this.icon, this.badge});
+  final String title;
+  final IconData icon;
+  final String? badge;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, AppSpace.xs),
-        child: Text(text,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Theme.of(context).colorScheme.secondary)),
-      );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(AppSpace.xs, AppSpace.lg, AppSpace.xs, AppSpace.sm),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: AppColors.primary),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(
+            child: Text(
+              title,
+              style: theme.textTheme.titleMedium?.copyWith(color: AppColors.textPrimary),
+            ),
+          ),
+          if (badge != null)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm, vertical: 2),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceRaised,
+                borderRadius: BorderRadius.circular(AppRadius.button),
+              ),
+              child: Text(badge!, style: theme.textTheme.labelSmall),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GroupCard extends StatelessWidget {
+  const _GroupCard({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.divider.withOpacity(0.5)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    );
+  }
+}
+
+class _TrailingValue extends StatelessWidget {
+  const _TrailingValue(this.value);
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 140),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
+            ),
+          ),
+          const SizedBox(width: AppSpace.xs),
+          const Icon(Icons.chevron_right, color: AppColors.textSecondary, size: 20),
+        ],
+      ),
+    );
+  }
 }
 
 /// Connects the camera's AI mode to the user's own AI service (OpenAI-compatible). Off by default;
@@ -354,10 +594,9 @@ class _AiFormState extends ConsumerState<_AiForm> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Header(l.aiSectionTitle),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
-          child: Text(l.aiSectionBody, style: theme.textTheme.bodyMedium),
+          padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, 0),
+          child: Text(l.aiSectionBody, style: theme.textTheme.bodySmall),
         ),
         Padding(
           padding: const EdgeInsets.all(AppSpace.lg),
