@@ -66,8 +66,8 @@ void main() {
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.text('Library'), findsOneWidget);
     expect(find.text('Me'), findsOneWidget);
-    // Tools not built yet are marked, not faked.
-    expect(find.text('Soon'), findsWidgets);
+    // No fake "Soon" placeholder chips; only working features are shown.
+    expect(find.text('Soon'), findsNothing);
     await tester.tap(find.text('Me'));
     await settle(tester);
     expect(find.text('Language'), findsOneWidget);
@@ -99,7 +99,7 @@ void main() {
     await settle(tester);
     expect(find.byKey(const Key('selectVideoButton')), findsOneWidget);
     expect(find.byKey(const Key('sceneCameraButton')), findsNothing);
-    expect(find.text('Soon'), findsWidgets);
+    expect(find.text('Soon'), findsNothing);
 
     // Swipe right twice: Library page.
     await tester.drag(find.byKey(const Key('selectVideoButton')), const Offset(400, 0));
@@ -250,18 +250,19 @@ void main() {
     expect(find.text('Reset adjustments?'), findsNothing);
   });
 
-  testWidgets('editor menu scrolls to upcoming tools without opening a panel', (tester) async {
+  testWidgets('editor toolbar shows active tools and quick compare toggles without opening a panel',
+      (tester) async {
     await pumpApp(tester, engine: FakeEngine(), size: const Size(320, 568), textScale: 1.3);
     await importVideo(tester);
     expect(find.byKey(const Key('tool_enhance')), findsOneWidget);
+    expect(find.byKey(const Key('tool_adjust')), findsOneWidget);
+    expect(find.byKey(const Key('tool_compare')), findsOneWidget);
+    expect(find.byKey(const Key('resetButton')), findsOneWidget);
     expect(find.byKey(const Key('timelineScroll')), findsOneWidget);
 
-    await tester.drag(find.byKey(const Key('editorToolMenu')), const Offset(-350, 0));
+    await tester.tap(find.byKey(const Key('quickCompareButton')));
     await settle(tester);
-    expect(find.byKey(const Key('tool_audio')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('tool_audio')));
-    await tester.pump();
-    expect(find.text('This tool is coming in a later update.'), findsOneWidget);
+    expect(find.text('Original'), findsOneWidget);
     expect(find.byKey(const Key('timelineScroll')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

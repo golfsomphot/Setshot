@@ -47,6 +47,7 @@ class _EditorPageState extends ConsumerState<EditorPage> {
   bool _noticeShown = false;
   String? _notice;
   Timer? _noticeTimer;
+  CompareMode? _modeBeforeHold;
 
   @override
   void initState() {
@@ -311,29 +312,45 @@ class _EditorPageState extends ConsumerState<EditorPage> {
                   onExport: exporting ? null : _export,
                 ),
                 Expanded(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (native != null)
-                        NativeVideoPreview(
-                          controller: native,
-                          path: source.localPath,
-                          isPlaying: _playing,
-                          aspect: source.displayAspectRatio,
-                          initialPositionMs: _positionMs,
-                          initialFilter: _liveFilter(
-                            session.enhance.toFilterParams(),
-                            ref.read(previewControllerProvider).mode,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onLongPressStart: compareMode == CompareMode.compare
+                        ? null
+                        : (_) {
+                            _modeBeforeHold = compareMode;
+                            ref.read(previewControllerProvider.notifier).setMode(CompareMode.original);
+                          },
+                    onLongPressEnd: (_) {
+                      final prev = _modeBeforeHold;
+                      _modeBeforeHold = null;
+                      if (prev != null) {
+                        ref.read(previewControllerProvider.notifier).setMode(prev);
+                      }
+                    },
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (native != null)
+                          NativeVideoPreview(
+                            controller: native,
+                            path: source.localPath,
+                            isPlaying: _playing,
+                            aspect: source.displayAspectRatio,
+                            initialPositionMs: _positionMs,
+                            initialFilter: _liveFilter(
+                              session.enhance.toFilterParams(),
+                              ref.read(previewControllerProvider).mode,
+                            ),
+                          )
+                        else
+                          VideoPreview(
+                            player: _player,
+                            isPlaying: _playing,
+                            fallbackAspect: source.displayAspectRatio,
                           ),
-                        )
-                      else
-                        VideoPreview(
-                          player: _player,
-                          isPlaying: _playing,
-                          fallbackAspect: source.displayAspectRatio,
-                        ),
-                      _NoticeOverlay(text: _notice),
-                    ],
+                        _NoticeOverlay(text: _notice),
+                      ],
+                    ),
                   ),
                 ),
                 _ControlsRow(
@@ -536,76 +553,59 @@ class _Toolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final items = <(Key, IconData, String, VoidCallback?, bool)>[
-      (const Key('tool_enhance'), Icons.auto_fix_high, l.toolEnhance, () => onTool(EditorTool.enhance), false),
-      (const Key('tool_adjust'), Icons.tune, l.toolAdjust, () => onTool(EditorTool.adjust), false),
-      (const Key('tool_compare'), Icons.compare, l.toolCompare, () => onTool(EditorTool.compare), false),
-      (const Key('resetButton'), Icons.restart_alt, l.reset, canReset ? onReset : null, false),
-      (const Key('tool_trim'), Icons.content_cut, l.toolTrim, null, true),
-      (const Key('tool_speed'), Icons.speed, l.toolSpeed, null, true),
-      (const Key('tool_audio'), Icons.music_note_outlined, l.toolAudio, null, true),
-      (const Key('tool_text'), Icons.text_fields, l.toolText, null, true),
-      (const Key('tool_stickers'), Icons.emoji_emotions_outlined, l.toolStickers, null, true),
-      (const Key('tool_overlay'), Icons.layers_outlined, l.toolOverlay, null, true),
-      (const Key('tool_effects'), Icons.auto_awesome_outlined, l.toolEffects, null, true),
-      (const Key('tool_captions'), Icons.closed_caption_outlined, l.toolCaptions, null, true),
-      (const Key('tool_filters'), Icons.filter_vintage_outlined, l.toolFilters, null, true),
-      (const Key('tool_crop'), Icons.crop, l.toolCrop, null, true),
-      (const Key('tool_canvas'), Icons.aspect_ratio_outlined, l.toolCanvas, null, true),
-      (const Key('tool_background'), Icons.wallpaper_outlined, l.toolBackground, null, true),
-      (const Key('tool_remove_bg'), Icons.person_remove_outlined, l.toolRemoveBg, null, true),
+    final items = <(Key, IconData, String, VoidCallback?)>[
+      (const Key('tool_enhance'), Icons.auto_fix_high, l.toolEnhance, () => onTool(EditorTool.enhance)),
+      (const Key('tool_adjust'), Icons.tune, l.toolAdjust, () => onTool(EditorTool.adjust)),
+      (const Key('tool_compare'), Icons.compare, l.toolCompare, () => onTool(EditorTool.compare)),
+      (const Key('resetButton'), Icons.restart_alt, l.reset, canReset ? onReset : null),
     ];
     final textScale = (MediaQuery.textScalerOf(context).scale(10) / 10).clamp(1.0, 1.6);
     return Container(
-      height: 80 * textScale,
+      key: const Key('editorToolMenu'),
+      height: 76 * textScale,
       decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppColors.divider))),
-      child: ListView.builder(
-        key: const Key('editorToolMenu'),
-        scrollDirection: Axis.horizontal,
-        itemCount: items.length,
-        itemBuilder: (context, index) {
-          final item = items[index];
-          final available = item.$4 != null;
-          final comingSoon = item.$5;
-          final color = available ? AppColors.textPrimary : AppColors.textSecondary;
-          return SizedBox(
-            width: 80,
-            child: InkWell(
-              key: item.$1,
-              onTap: item.$4 ?? (comingSoon
-                  ? () {
-                      final messenger = ScaffoldMessenger.of(context);
-                      messenger.hideCurrentSnackBar();
-                      messenger.showSnackBar(SnackBar(content: Text(l.comingSoonMessage)));
-                    }
-                  : null),
-              child: Semantics(
-                button: true,
-                enabled: available,
-                label: comingSoon ? '${item.$3} (${l.comingSoon})' : item.$3,
-                excludeSemantics: true,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(item.$2, size: 26, color: color),
-                    const SizedBox(height: AppSpace.xs),
-                    Text(
-                      item.$3,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, color: color),
+      child: Row(
+        children: [
+          for (final item in items)
+            Expanded(
+              child: InkWell(
+                key: item.$1,
+                onTap: item.$4,
+                child: Semantics(
+                  button: true,
+                  enabled: item.$4 != null,
+                  label: item.$3,
+                  excludeSemantics: true,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            item.$2,
+                            size: 24,
+                            color: item.$4 != null ? AppColors.textPrimary : AppColors.disabled,
+                          ),
+                          const SizedBox(height: AppSpace.xs),
+                          Text(
+                            item.$3,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: item.$4 != null ? AppColors.textPrimary : AppColors.disabled,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    if (comingSoon)
-                      Text(l.comingSoon, style: const TextStyle(fontSize: 10, color: AppColors.textSecondary)),
-                  ],
                   ),
                 ),
               ),
             ),
-          );
-        },
+        ],
       ),
     );
   }

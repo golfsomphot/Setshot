@@ -404,17 +404,7 @@ class _EditTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final tools = <(_Tool, bool, VoidCallback?)>[
-      (_Tool(Icons.auto_fix_high, l.toolAutoEnhance), true, onImport),
-      (_Tool(Icons.content_cut, l.toolTrim), false, null),
-      (_Tool(Icons.speed, l.toolSpeed), false, null),
-      (_Tool(Icons.filter_vintage_outlined, l.toolFilters), false, null),
-      (_Tool(Icons.crop, l.toolCrop), false, null),
-      (_Tool(Icons.text_fields, l.toolText), false, null),
-      (_Tool(Icons.closed_caption_outlined, l.toolCaptions), false, null),
-      (_Tool(Icons.person_remove_outlined, l.toolRemoveBg), false, null),
-      (_Tool(Icons.music_note_outlined, l.toolAudio), false, null),
-    ];
+    final theme = Theme.of(context);
     final onCamera = this.onCamera;
     final videoCard = _ActionCard(
       key: const Key('selectVideoButton'),
@@ -442,27 +432,38 @@ class _EditTab extends StatelessWidget {
             ),
           ],
           const SizedBox(height: AppSpace.xl),
-          Text(l.toolSectionTitle,
-              style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: AppSpace.md),
-          Wrap(
-            spacing: AppSpace.sm,
-            runSpacing: AppSpace.sm,
-            children: [
-              for (final t in tools)
-                _ToolChip(tool: t.$1, enabled: t.$2, onTap: t.$3),
-            ],
+          Container(
+            padding: const EdgeInsets.all(AppSpace.lg),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              border: Border.all(color: AppColors.divider),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.lock_outline, color: AppColors.primary, size: 22),
+                const SizedBox(width: AppSpace.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(l.offlineTitle, style: theme.textTheme.titleMedium),
+                      const SizedBox(height: AppSpace.xs),
+                      Text(
+                        l.offlineBody,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
-}
-
-class _Tool {
-  const _Tool(this.icon, this.label);
-  final IconData icon;
-  final String label;
 }
 
 class _Header extends StatelessWidget {
@@ -549,65 +550,6 @@ class _ActionCard extends StatelessWidget {
                     ),
                   ),
                   Icon(Icons.chevron_right, color: foreground),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ToolChip extends StatelessWidget {
-  const _ToolChip(
-      {required this.tool, required this.enabled, required this.onTap});
-  final _Tool tool;
-  final bool enabled;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final color = enabled ? AppColors.primary : AppColors.disabled;
-    final labelColor = enabled ? AppColors.textPrimary : AppColors.disabled;
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      label: enabled ? tool.label : '${tool.label} (${l.comingSoon})',
-      excludeSemantics: true,
-      child: Material(
-        color: Colors.transparent,
-        shape: StadiumBorder(
-            side: BorderSide(color: enabled ? AppColors.primary : AppColors.divider)),
-        child: InkWell(
-          customBorder: const StadiumBorder(),
-          onTap: enabled
-              ? onTap
-              : () => ScaffoldMessenger.of(context)
-                ..hideCurrentSnackBar()
-                ..showSnackBar(SnackBar(content: Text(l.comingSoonMessage))),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(tool.icon, size: 20, color: color),
-                  const SizedBox(width: AppSpace.sm),
-                  Flexible(
-                    child: Text(tool.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 14, color: labelColor)),
-                  ),
-                  if (!enabled) ...[
-                    const SizedBox(width: AppSpace.sm),
-                    Text(l.comingSoon,
-                        style: const TextStyle(
-                            fontSize: 11, color: AppColors.textSecondary)),
-                  ],
                 ],
               ),
             ),
