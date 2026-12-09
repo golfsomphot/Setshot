@@ -62,3 +62,4 @@
 - ใช้ `docs/engineering/WORKFLOW.md` และ `docs/engineering/TESTING.md` เป็นขั้นตอนกลางทุกงาน โดยเลือกระดับ T0–T3 ตามผลกระทบ
 - ใช้ `bash tool/tester.sh` ตามประเภทงาน รายงานผลจริงและข้อจำกัด ห้ามถือ SKIP เป็น PASS
 - ไม่เปลี่ยน branch, commit, push, merge หรือ release โดยพลการ และไม่เปลี่ยนงานผู้ใช้นอกขอบเขต
+- งานใหม่ให้แตก branch จาก `uat` และ commit บน branch งานเท่านั้น เมื่อทดสอบผ่านจึงรวมเข้า `uat` เพื่อทดสอบ แล้วจึงรวมเข้า `main` สำหรับ deploy ตามคำสั่งผู้ใช้ ห้าม commit ลง `uat` หรือ `main` โดยตรง
