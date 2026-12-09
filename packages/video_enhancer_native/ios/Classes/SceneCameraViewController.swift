@@ -111,6 +111,8 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
     private var kind = CaptureKind.photo
     private var mode = SceneCameraMode.automatic
     private var zoomBase: CGFloat = 1
+    private var ultraWideDisplayZoom: CGFloat = 0.5
+    private var teleDisplayZoom: CGFloat?
     private var zoomStops: [CGFloat] = [1]
     private var zoomRange: ClosedRange<CGFloat> = 1...1
     private var currentZoom: CGFloat = 1
@@ -242,7 +244,7 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if kind == .photo && size.height > size.width {
-            previewLayer.frame = CGRect(x: 0, y: view.safeAreaInsets.top + 64, width: size.width, height: size.width * 4 / 3)
+            previewLayer.frame = CGRect(x: 0, y: view.safeAreaInsets.top + 8, width: size.width, height: size.width * 4 / 3)
         } else {
             previewLayer.frame = view.bounds
         }
@@ -363,12 +365,14 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
         recordingLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(recordingLabel)
 
-        statusLabel.textColor = .white
-        statusLabel.font = .monospacedSystemFont(ofSize: 12, weight: .semibold)
+        statusLabel.textColor = UIColor.cameraAccent
+        statusLabel.font = .monospacedSystemFont(ofSize: 12, weight: .bold)
         statusLabel.numberOfLines = 2
         statusLabel.textAlignment = .center
-        statusLabel.backgroundColor = UIColor.black.withAlphaComponent(0.55)
-        statusLabel.layer.cornerRadius = 10
+        statusLabel.backgroundColor = UIColor(white: 0.08, alpha: 0.85)
+        statusLabel.layer.cornerRadius = 14
+        statusLabel.layer.borderWidth = 1
+        statusLabel.layer.borderColor = UIColor.cameraAccent.withAlphaComponent(0.45).cgColor
         statusLabel.layer.masksToBounds = true
         statusLabel.isHidden = true
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -615,11 +619,11 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
         ])
         NSLayoutConstraint.activate([
             recordingLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            recordingLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 72),
+            recordingLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
             recordingLabel.widthAnchor.constraint(equalToConstant: 72),
             recordingLabel.heightAnchor.constraint(equalToConstant: 28),
             statusLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            statusLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 108),
+            statusLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 46),
             statusLabel.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -32),
             statusLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 28),
             bottomPanel.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -683,9 +687,8 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
         }
     }
 
-    /// Back: the multi-lens camera when the phone has one (continuous zoom across lenses).
-    private func captureDevice(for position: AVCaptureDevice.Position) -> AVCaptureDevice? {
-        if position == .front { return AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front) }
+    /// Back: the multi-lens camera when the phone has one (continuous zoom across lenses in Auto mode).
+    private func virtualBackDevice() -> AVCaptureDevice? {
         let types: [AVCaptureDevice.DeviceType] = [.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera]
         for type in types {
             if let device = AVCaptureDevice.default(type, for: .video, position: .back) { return device }
@@ -693,12 +696,87 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
         return nil
     }
 
+    private func captureDevice(for position: AVCaptureDevice.Position) -> AVCaptureDevice? {
+        if position == .front { return AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front) }
+        return virtualBackDevice()
+    }
+
+    /// Virtual multi-camera devices on iPhone Pro do not support `.custom` shutter/ISO, locked lens position,
+    /// or custom Kelvin white balance gains. When a manual scene or AI preset is active on the back camera,
+    /// switch to the matching physical lens so all hardware controls actually lock onto the sensor.
+    private func preferredBackDevice(manual: Bool, displayZoom: CGFloat) -> AVCaptureDevice? {
+        if !manual { return virtualBackDevice() }
+        if displayZoom < 0.95,
+           let ultra = AVCaptureDevice.default(.builtInUltraWideCamera, for: .video, position: .back) {
+            return ultra
+        }
+        if let teleStart = teleDisplayZoom, displayZoom >= teleStart - 0.05,
+           let tele = AVCaptureDevice.default(.builtInTelephotoCamera, for: .video, position: .back) {
+            return tele
+        }
+        return AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) ?? virtualBackDevice()
+    }
+
+    private func rawPerDisplayZoom(for device: AVCaptureDevice) -> CGFloat {
+        switch device.deviceType {
+        case .builtInTripleCamera, .builtInDualWideCamera:
+            let first = device.virtualDeviceSwitchOverVideoZoomFactors.first.map { CGFloat(truncating: $0) } ?? 1
+            return device.constituentDevices.contains { $0.deviceType == .builtInUltraWideCamera } ? first : 1
+        case .builtInUltraWideCamera:
+            return ultraWideDisplayZoom > 0 ? (1.0 / ultraWideDisplayZoom) : 2.0
+        case .builtInTelephotoCamera:
+            if let tele = teleDisplayZoom, tele > 0 { return 1.0 / tele }
+            return 0.25
+        default:
+            return 1.0
+        }
+    }
+
+    /// Ensures `videoInput` uses the right physical or virtual back camera on `sessionQueue`.
+    private func ensureBackInput(manual: Bool, displayZoom: CGFloat, kind selectedKind: CaptureKind) {
+        guard position == .back, let target = preferredBackDevice(manual: manual, displayZoom: displayZoom) else { return }
+        if videoInput?.device.uniqueID != target.uniqueID {
+            guard let nextInput = try? AVCaptureDeviceInput(device: target), let previous = videoInput else { return }
+            session.beginConfiguration()
+            session.removeInput(previous)
+            if session.canAddInput(nextInput) {
+                session.addInput(nextInput)
+                videoInput = nextInput
+                if selectedKind == .photo { photoOutput.isAppleProRAWEnabled = photoOutput.isAppleProRAWSupported }
+                session.commitConfiguration()
+                zoomBase = rawPerDisplayZoom(for: target)
+                refreshAvailableFormats(for: selectedKind)
+            } else {
+                session.addInput(previous)
+                session.commitConfiguration()
+            }
+        }
+        if let activeDevice = videoInput?.device {
+            zoomBase = rawPerDisplayZoom(for: activeDevice)
+            let factor = min(max(displayZoom * zoomBase, activeDevice.minAvailableVideoZoomFactor), activeDevice.maxAvailableVideoZoomFactor)
+            do {
+                try activeDevice.lockForConfiguration()
+                defer { activeDevice.unlockForConfiguration() }
+                shielded("zoom") {
+                    activeDevice.cancelVideoZoomRamp()
+                    activeDevice.videoZoomFactor = factor
+                }
+            } catch {}
+        }
+    }
+
     /// Zoom stops shown to the user: 1× is the main camera. On a multi-lens camera the raw
     /// zoom factor 1.0 is the ultra wide, so the main camera sits at the first switch-over factor.
     private func setupZoom(_ device: AVCaptureDevice) -> (base: CGFloat, stops: [CGFloat], range: ClosedRange<CGFloat>) {
         let switches = device.virtualDeviceSwitchOverVideoZoomFactors.map { CGFloat(truncating: $0) }
         let hasUltraWide = device.constituentDevices.contains { $0.deviceType == .builtInUltraWideCamera }
+        let hasTele = device.constituentDevices.contains { $0.deviceType == .builtInTelephotoCamera }
         let base: CGFloat = hasUltraWide ? (switches.first ?? 1) : 1
+        if device.position == .back {
+            ultraWideDisplayZoom = hasUltraWide ? (1 / base) : 1
+            let teleSwitches = hasUltraWide ? Array(switches.dropFirst()) : switches
+            teleDisplayZoom = (hasTele && !teleSwitches.isEmpty) ? (teleSwitches.last! / base) : nil
+        }
         let maxDisplay = min(device.maxAvailableVideoZoomFactor / base, 10)
         var stops: [CGFloat] = []
         if hasUltraWide { stops.append(1 / base) }
@@ -1167,10 +1245,10 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
         sessionQueue.async {
             let applied = self.applyScene(value.settings(for: selectedKind), kind: selectedKind)
             DispatchQueue.main.async {
-                if value == .automatic {
+                if value == .automatic || applied["error"] != nil {
                     self.hideCoach()
                 } else {
-                    self.showCoach(title: self.label(value.rawValue), why: sceneGuides[value.rawValue]?.why[self.language],
+                    self.showCoach(title: "✓ " + self.label(value.rawValue), why: sceneGuides[value.rawValue]?.why[self.language],
                                    canShowSources: sceneGuides[value.rawValue] != nil)
                 }
                 completion?(applied)
@@ -1194,9 +1272,22 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
         let clamped = min(max(display, zoomRange.lowerBound), zoomRange.upperBound)
         currentZoom = clamped
         updateLensButtons()
-        let base = zoomBase
+        let currentPos = position
+        let selectedKind = kind
+        let activeSettings = customSettings ?? (mode == .automatic ? nil : mode.settings(for: selectedKind))
         sessionQueue.async {
+            if currentPos == .back, let wantedSettings = activeSettings,
+               let target = self.preferredBackDevice(manual: true, displayZoom: clamped),
+               target.uniqueID != self.videoInput?.device.uniqueID {
+                self.ensureBackInput(manual: true, displayZoom: clamped, kind: selectedKind)
+                var withoutPresetZoom = wantedSettings
+                withoutPresetZoom.zoom = nil
+                self.applyScene(withoutPresetZoom, kind: selectedKind, allowDeviceSwitch: false)
+                return
+            }
             guard let device = self.videoInput?.device else { return }
+            let base = self.rawPerDisplayZoom(for: device)
+            self.zoomBase = base
             let factor = min(max(clamped * base, device.minAvailableVideoZoomFactor), device.maxAvailableVideoZoomFactor)
             do {
                 try device.lockForConfiguration()
@@ -1327,7 +1418,11 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
     /// Photo can use long exposures; video exposure is limited by the frame time. Runs on the
     /// session queue; returns what was actually set (after clamping to the device).
     @discardableResult
-    private func applyScene(_ settings: SceneSettings?, kind selectedKind: CaptureKind) -> [String: Any] {
+    private func applyScene(_ settings: SceneSettings?, kind selectedKind: CaptureKind, allowDeviceSwitch: Bool = true) -> [String: Any] {
+        if allowDeviceSwitch && position == .back {
+            let targetZoom = CGFloat(settings?.zoom ?? Double(currentZoom))
+            ensureBackInput(manual: settings != nil, displayZoom: targetZoom, kind: selectedKind)
+        }
         guard let device = videoInput?.device else { return ["error": "noCamera"] }
         var applied: [String: Any] = [:]
         var parts: [String] = []
@@ -1468,8 +1563,9 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
             let long = ((applied["shutter"] as? Double) ?? 0) >= 1 || stackFrames != nil
             let text = parts.joined(separator: "  ")
             let zoom = wanted.zoom
+            let sceneTitle = customSceneName ?? label(mode.rawValue)
             DispatchQueue.main.async {
-                self.statusLabel.text = "  \(text)  "
+                self.statusLabel.text = text.isEmpty ? "" : "  ● \(sceneTitle) · \(text)  "
                 self.statusLabel.isHidden = text.isEmpty
                 self.stackFrames = stackFrames
                 self.stackBlendMode = stackBlend
@@ -1580,7 +1676,7 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
         coachHide?.cancel()
         let hide = DispatchWorkItem { [weak self] in self?.coachCard.isHidden = true }
         coachHide = hide
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: hide)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: hide)
     }
 
     @objc private func hideCoach() {
@@ -1910,15 +2006,20 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
                     processedFormat: [AVVideoCodecKey: AVVideoCodecType.jpeg]
                 )
             }
-            // RAW needs .speed; standard photos let the system run its heavier processing in automatic scenes.
-            switch selectedFormat {
-            case .standard: settings.photoQualityPrioritization = automaticScene ? .quality : .balanced
-            case .highRes: settings.photoQualityPrioritization = .balanced
-            case .raw, .proRaw: settings.photoQualityPrioritization = .speed
+            let isCustomExposure = self.videoInput?.device.exposureMode == .custom
+            // Custom exposure and RAW need .speed so the ISP does not override locked shutter/ISO with multi-frame fusion.
+            if isCustomExposure {
+                settings.photoQualityPrioritization = .speed
+            } else {
+                switch selectedFormat {
+                case .standard: settings.photoQualityPrioritization = automaticScene ? .quality : .balanced
+                case .highRes: settings.photoQualityPrioritization = .balanced
+                case .raw, .proRaw: settings.photoQualityPrioritization = .speed
+                }
             }
             if let device = self.videoInput?.device, device.hasFlash {
-                let mode: AVCaptureDevice.FlashMode = flash == .on ? .on : (flash == .auto ? .auto : .off)
-                if self.photoOutput.supportedFlashModes.contains(mode) { settings.flashMode = mode }
+                let requestedFlash: AVCaptureDevice.FlashMode = isCustomExposure ? .off : (flash == .on ? .on : (flash == .auto ? .auto : .off))
+                if self.photoOutput.supportedFlashModes.contains(requestedFlash) { settings.flashMode = requestedFlash }
             }
             let delegate = ScenePhotoCapture(expectRaw: selectedFormat == .raw || selectedFormat == .proRaw) { [weak self] message in
                 DispatchQueue.main.async {
