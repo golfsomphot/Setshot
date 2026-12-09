@@ -122,6 +122,9 @@ void main() {
     await settle(tester);
     await tester.tap(find.byKey(const Key('settingsButton')));
     await settle(tester);
+    await reveal(tester, const Key('openAiSettingsTile'));
+    await tester.tap(find.byKey(const Key('openAiSettingsTile')));
+    await settle(tester);
     await reveal(tester, const Key('aiProvider'));
     // Apple Intelligence is the default and needs no key: no consent box, no fields.
     expect(find.byKey(const Key('aiAppleStatus')), findsOneWidget);
@@ -157,6 +160,9 @@ void main() {
     await pumpApp(tester, engine: FakeEngine());
     await settle(tester);
     await tester.tap(find.byKey(const Key('settingsButton')));
+    await settle(tester);
+    await reveal(tester, const Key('openAiSettingsTile'));
+    await tester.tap(find.byKey(const Key('openAiSettingsTile')));
     await settle(tester);
     await reveal(tester, const Key('aiProvider'));
     await tester.tap(find.text('My own AI service (key)'));

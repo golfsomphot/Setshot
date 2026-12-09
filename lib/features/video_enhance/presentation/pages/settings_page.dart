@@ -249,7 +249,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
         if (Theme.of(context).platform == TargetPlatform.iOS) ...[
           _SectionHeader(title: l.aiSectionTitle, icon: Icons.auto_awesome_outlined),
-          const _GroupCard(children: [_AiSection()]),
+          const _GroupCard(children: [_AiSummaryTile()]),
         ],
 
         _SectionHeader(title: l.settingsAbout, icon: Icons.info_outline),
@@ -395,18 +395,57 @@ class _TrailingValue extends StatelessWidget {
   }
 }
 
-/// Connects the camera's AI mode to the user's own AI service (OpenAI-compatible). Off by default;
-/// needs consent, a model name and a key. The key is kept in the iOS Keychain.
-class _AiSection extends ConsumerWidget {
-  const _AiSection();
+/// Compact summary row on SettingsPage that opens the dedicated AI settings page.
+class _AiSummaryTile extends ConsumerWidget {
+  const _AiSummaryTile();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final isTh = Localizations.localeOf(context).languageCode == 'th';
     final settings = ref.watch(aiSettingsProvider);
-    return settings.when(
-      data: (value) => _AiForm(initial: value),
-      loading: () => const Padding(padding: EdgeInsets.all(AppSpace.lg), child: LinearProgressIndicator()),
-      error: (_, __) => const SizedBox.shrink(),
+    final providerLabel = settings.maybeWhen(
+      data: (s) => s.usesApple ? l.aiProviderApple : l.aiProviderOwn,
+      orElse: () => l.aiProviderApple,
+    );
+    final statusLabel = settings.maybeWhen(
+      data: (s) => s.enabled ? (isTh ? 'เปิด' : 'On') : (isTh ? 'ปิด' : 'Off'),
+      orElse: () => '–',
+    );
+    return ListTile(
+      key: const Key('openAiSettingsTile'),
+      leading: const Icon(Icons.auto_awesome_outlined),
+      title: Text(l.aiSectionTitle),
+      subtitle: Text(providerLabel, style: Theme.of(context).textTheme.bodySmall),
+      trailing: _TrailingValue(statusLabel),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const _AiSettingsPage()),
+      ),
+    );
+  }
+}
+
+/// Dedicated page for configuring Camera AI so the main Settings screen stays clean.
+class _AiSettingsPage extends ConsumerWidget {
+  const _AiSettingsPage();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final settings = ref.watch(aiSettingsProvider);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        appBar: AppBar(title: Text(l.aiSectionTitle)),
+        body: SafeArea(
+          top: false,
+          child: settings.when(
+            data: (value) => _AiForm(initial: value),
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (_, __) => Center(child: Text(l.infoUnavailable)),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -591,107 +630,136 @@ class _AiFormState extends ConsumerState<_AiForm> {
     final l = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final own = !_draft.usesApple;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final isTh = Localizations.localeOf(context).languageCode == 'th';
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.sm, AppSpace.lg, AppSpace.xl),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, 0),
-          child: Text(l.aiSectionBody, style: theme.textTheme.bodySmall),
+        Text(l.aiSectionBody, style: theme.textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary)),
+        _SectionHeader(
+          title: isTh ? 'ผู้ให้บริการ AI' : 'AI Provider',
+          icon: Icons.hub_outlined,
         ),
-        Padding(
-          padding: const EdgeInsets.all(AppSpace.lg),
-          child: SegmentedButton<String>(
-            key: const Key('aiProvider'),
-            showSelectedIcon: false,
-            segments: [
-              ButtonSegment(value: AiSettings.appleProvider, label: Text(l.aiProviderApple, textAlign: TextAlign.center)),
-              ButtonSegment(value: AiSettings.ownProvider, label: Text(l.aiProviderOwn, textAlign: TextAlign.center)),
+        _GroupCard(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(AppSpace.md),
+              child: SegmentedButton<String>(
+                key: const Key('aiProvider'),
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(
+                      value: AiSettings.appleProvider, label: Text(l.aiProviderApple, textAlign: TextAlign.center)),
+                  ButtonSegment(
+                      value: AiSettings.ownProvider, label: Text(l.aiProviderOwn, textAlign: TextAlign.center)),
+                ],
+                selected: {_draft.provider},
+                onSelectionChanged: (value) => setState(() => _draft = _draft.copyWith(provider: value.first)),
+              ),
+            ),
+            if (!own) _appleSection(l, theme),
+            if (own) ...[
+              const Divider(height: 1),
+              CheckboxListTile(
+                key: const Key('aiConsent'),
+                value: _draft.consented,
+                title: Text(l.aiConsent, style: theme.textTheme.bodySmall),
+                controlAffinity: ListTileControlAffinity.leading,
+                onChanged: (v) => setState(() => _draft = _draft.copyWith(consented: v ?? false)),
+              ),
             ],
-            selected: {_draft.provider},
-            onSelectionChanged: (value) => setState(() => _draft = _draft.copyWith(provider: value.first)),
-          ),
-        ),
-        if (!own) _appleSection(l, theme),
-        if (own)
-          CheckboxListTile(
-            key: const Key('aiConsent'),
-            value: _draft.consented,
-            title: Text(l.aiConsent, style: theme.textTheme.bodySmall),
-            controlAffinity: ListTileControlAffinity.leading,
-            onChanged: (v) => setState(() => _draft = _draft.copyWith(consented: v ?? false)),
-          ),
-        SwitchListTile(
-          key: const Key('aiEnable'),
-          title: Text(l.aiEnable),
-          value: _draft.enabled,
-          onChanged: own && !_draft.consented ? null : (v) => setState(() => _draft = _draft.copyWith(enabled: v)),
+            const Divider(height: 1),
+            SwitchListTile(
+              key: const Key('aiEnable'),
+              title: Text(l.aiEnable),
+              value: _draft.enabled,
+              onChanged: own && !_draft.consented ? null : (v) => setState(() => _draft = _draft.copyWith(enabled: v)),
+            ),
+          ],
         ),
         if (own) ...[
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: AppSpace.xs),
-            child: TextField(
-              controller: _baseUrl,
-              keyboardType: TextInputType.url,
-              autocorrect: false,
-              decoration: InputDecoration(labelText: l.aiBaseUrl),
-            ),
+          _SectionHeader(
+            title: isTh ? 'การเชื่อมต่อ API' : 'API Configuration',
+            icon: Icons.key_outlined,
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: AppSpace.xs),
-            child: TextField(
-              key: const Key('aiKeyField'),
-              controller: _key,
-              obscureText: true,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: InputDecoration(
-                labelText: l.aiKey,
-                suffixIcon: IconButton(
-                  key: const Key('aiPasteKey'),
-                  tooltip: l.aiPasteKey,
-                  icon: const Icon(Icons.content_paste),
-                  onPressed: _paste,
-                ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg, vertical: AppSpace.xs),
-            child: TextField(
-              key: const Key('aiModelField'),
-              controller: _model,
-              autocorrect: false,
-              decoration: InputDecoration(
-                labelText: l.aiModel,
-                suffixIcon: IconButton(
-                  key: const Key('aiPickModel'),
-                  tooltip: l.aiPickModel,
-                  icon: const Icon(Icons.list),
-                  onPressed: _busy ? null : _pickModel,
-                ),
-              ),
-            ),
-          ),
-        ],
-        Padding(
-          padding: const EdgeInsets.all(AppSpace.lg),
-          child: Row(
+          _GroupCard(
             children: [
-              Expanded(
-                child: FilledButton(key: const Key('aiSave'), onPressed: _busy ? null : _save, child: Text(l.aiSave)),
-              ),
-              const SizedBox(width: AppSpace.md),
-              Expanded(
-                child: OutlinedButton(key: const Key('aiTest'), onPressed: _busy ? null : _test, child: Text(l.aiTest)),
+              Padding(
+                padding: const EdgeInsets.all(AppSpace.lg),
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: _baseUrl,
+                      keyboardType: TextInputType.url,
+                      autocorrect: false,
+                      decoration: InputDecoration(
+                        labelText: l.aiBaseUrl,
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpace.md),
+                    TextField(
+                      key: const Key('aiKeyField'),
+                      controller: _key,
+                      obscureText: true,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      decoration: InputDecoration(
+                        labelText: l.aiKey,
+                        border: const OutlineInputBorder(),
+                        suffixIcon: IconButton(
+                          key: const Key('aiPasteKey'),
+                          tooltip: l.aiPasteKey,
+                          icon: const Icon(Icons.content_paste),
+                          onPressed: _paste,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpace.md),
+                    TextField(
+                      key: const Key('aiModelField'),
+                      controller: _model,
+                      autocorrect: false,
+                      decoration: InputDecoration(
+                        labelText: l.aiModel,
+                        border: const OutlineInputBorder(),
+                        suffixIcon: IconButton(
+                          key: const Key('aiPickModel'),
+                          tooltip: l.aiPickModel,
+                          icon: const Icon(Icons.list),
+                          onPressed: _busy ? null : _pickModel,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
+        ],
+        const SizedBox(height: AppSpace.xl),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton(key: const Key('aiSave'), onPressed: _busy ? null : _save, child: Text(l.aiSave)),
+            ),
+            const SizedBox(width: AppSpace.md),
+            Expanded(
+              child: OutlinedButton(key: const Key('aiTest'), onPressed: _busy ? null : _test, child: Text(l.aiTest)),
+            ),
+          ],
         ),
-        if (_message != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(AppSpace.lg, 0, AppSpace.lg, AppSpace.md),
+        if (_message != null) ...[
+          const SizedBox(height: AppSpace.md),
+          Container(
+            padding: const EdgeInsets.all(AppSpace.md),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(AppRadius.button),
+              border: Border.all(color: AppColors.divider),
+            ),
             child: Text(_message!, key: const Key('aiMessage'), style: theme.textTheme.bodyMedium),
           ),
+        ],
       ],
     );
   }

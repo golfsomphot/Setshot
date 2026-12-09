@@ -238,44 +238,44 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   Widget _buildPager(AppLocalizations l,
       {required bool busy, required Widget? overlay, required VoidCallback onImport}) {
-    // Leave room under the page switcher for the Flutter pages.
-    final switcherSpace = EdgeInsets.only(top: MediaQuery.paddingOf(context).top + 64);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
+        backgroundColor: AppColors.bg,
         body: Stack(
           children: [
-            NotificationListener<ScrollEndNotification>(
-              onNotification: (n) {
-                if (n.depth == 0) _syncCamera();
-                return false;
-              },
-              child: PageView(
-                controller: _pageController,
-                onPageChanged: _onPageChanged,
-                physics: busy ? const NeverScrollableScrollPhysics() : null,
-                children: [
-                  Padding(
-                    padding: switcherSpace,
-                    child: _LibraryTab(
-                      inPager: true,
-                      onImport: busy ? null : onImport,
-                      onCamera: busy ? null : () => _goToPage(_cameraPage),
+            Column(
+              children: [
+                _PageSwitcher(
+                  page: _page,
+                  labels: [l.navLibrary, l.navCamera, l.navEdit],
+                  settingsLabel: l.settings,
+                  onSelect: busy ? null : _goToPage,
+                  onSettings: busy ? null : _openSettings,
+                ),
+                Expanded(
+                  child: NotificationListener<ScrollEndNotification>(
+                    onNotification: (n) {
+                      if (n.depth == 0) _syncCamera();
+                      return false;
+                    },
+                    child: PageView(
+                      controller: _pageController,
+                      onPageChanged: _onPageChanged,
+                      physics: busy ? const NeverScrollableScrollPhysics() : null,
+                      children: [
+                        _LibraryTab(
+                          inPager: true,
+                          onImport: busy ? null : onImport,
+                          onCamera: busy ? null : () => _goToPage(_cameraPage),
+                        ),
+                        _CameraPage(controller: _camera, labels: _cameraLabels(l)),
+                        _EditTab(inPager: true, onImport: busy ? null : onImport, onCamera: null),
+                      ],
                     ),
                   ),
-                  _CameraPage(controller: _camera, labels: _cameraLabels(l)),
-                  Padding(
-                      padding: switcherSpace,
-                      child: _EditTab(inPager: true, onImport: busy ? null : onImport, onCamera: null)),
-                ],
-              ),
-            ),
-            _PageSwitcher(
-              page: _page,
-              labels: [l.navLibrary, l.navCamera, l.navEdit],
-              settingsLabel: l.settings,
-              onSelect: busy ? null : _goToPage,
-              onSettings: busy ? null : _openSettings,
+                ),
+              ],
             ),
             if (overlay != null) overlay,
           ],
@@ -313,7 +313,7 @@ class _CameraPageState extends ConsumerState<_CameraPage> with AutomaticKeepAliv
   }
 }
 
-/// Library · Camera · Create labels on top of the pager, plus the settings button.
+/// Library · Camera · Create labels above the pager, plus the settings button.
 class _PageSwitcher extends StatelessWidget {
   const _PageSwitcher(
       {required this.page,
@@ -329,20 +329,18 @@ class _PageSwitcher extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Positioned(
-      top: 0,
-      left: 0,
-      right: 0,
+    return ColoredBox(
+      color: AppColors.bg,
       child: SafeArea(
         bottom: false,
         child: SizedBox(
-          height: 64,
+          height: 52,
           child: Stack(
             alignment: Alignment.center,
             children: [
               DecoratedBox(
                 decoration: BoxDecoration(
-                  color: AppColors.bg.withOpacity(0.7),
+                  color: AppColors.surface,
                   borderRadius: BorderRadius.circular(24),
                 ),
                 child: Row(
@@ -358,7 +356,7 @@ class _PageSwitcher extends StatelessWidget {
                           borderRadius: BorderRadius.circular(24),
                           onTap: onSelect == null ? null : () => onSelect!(i),
                           child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+                            constraints: const BoxConstraints(minHeight: 40, minWidth: 48),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
                               child: Center(
@@ -376,15 +374,12 @@ class _PageSwitcher extends StatelessWidget {
                 ),
               ),
               Positioned(
-                right: AppSpace.lg,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(color: AppColors.bg.withOpacity(0.7), shape: BoxShape.circle),
-                  child: IconButton(
-                    key: const Key('settingsButton'),
-                    tooltip: settingsLabel,
-                    icon: const Icon(Icons.settings_outlined),
-                    onPressed: onSettings,
-                  ),
+                right: AppSpace.sm,
+                child: IconButton(
+                  key: const Key('settingsButton'),
+                  tooltip: settingsLabel,
+                  icon: const Icon(Icons.settings_outlined),
+                  onPressed: onSettings,
                 ),
               ),
             ],
