@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -46,12 +47,14 @@ class ExportProgressPage extends ConsumerWidget {
     };
     final percent = progress == null ? null : (progress * 100).floor();
 
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _confirmCancel(context, ref);
-      },
-      child: Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _confirmCancel(context, ref);
+        },
+        child: Scaffold(
         body: SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -103,6 +106,7 @@ class ExportProgressPage extends ConsumerWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }

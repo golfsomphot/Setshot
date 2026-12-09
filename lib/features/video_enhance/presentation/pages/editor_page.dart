@@ -271,6 +271,7 @@ class _EditorPageState extends ConsumerState<EditorPage> {
     final source = session.source;
     final exporting = ref.watch(exportControllerProvider.select((s) => s.isActive));
     final thumbs = ref.watch(thumbnailControllerProvider);
+    final compareMode = ref.watch(previewControllerProvider.select((p) => p.mode));
 
     ref.listen(sessionControllerProvider.select((s) => s.error), (prev, error) {
       if (error != null) _showError(error);
@@ -339,7 +340,12 @@ class _EditorPageState extends ConsumerState<EditorPage> {
                   positionMs: _positionMs,
                   durationMs: source.durationMs,
                   playing: _playing,
+                  compareMode: compareMode,
                   onPlayPause: playerReady ? _playPause : null,
+                  onToggleCompare: () {
+                    final next = compareMode == CompareMode.original ? CompareMode.after : CompareMode.original;
+                    ref.read(previewControllerProvider.notifier).setMode(next);
+                  },
                 ),
                 if (tool == null) ...[
                   TimelineStrip(
@@ -350,7 +356,11 @@ class _EditorPageState extends ConsumerState<EditorPage> {
                     onScrubEnd: _scrubEnd,
                   ),
                   const SizedBox(height: AppSpace.sm),
-                  _Toolbar(onTool: _openTool, onReset: _confirmReset),
+                  _Toolbar(
+                    onTool: _openTool,
+                    onReset: _confirmReset,
+                    canReset: session.hasUnsavedEdits,
+                  ),
                 ] else
                   _ToolPanel(tool: tool, onDone: () => setState(() => _tool = null)),
               ],
@@ -438,18 +448,28 @@ class _ControlsRow extends StatelessWidget {
     required this.positionMs,
     required this.durationMs,
     required this.playing,
+    required this.compareMode,
     required this.onPlayPause,
+    required this.onToggleCompare,
   });
 
   final int positionMs;
   final int durationMs;
   final bool playing;
+  final CompareMode compareMode;
   final VoidCallback? onPlayPause;
+  final VoidCallback onToggleCompare;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final small = Theme.of(context).textTheme.bodySmall;
+    final viewingOriginal = compareMode == CompareMode.original;
+    final compareLabel = switch (compareMode) {
+      CompareMode.original => l.original,
+      CompareMode.compare => l.compare,
+      CompareMode.after => l.after,
+    };
     return SizedBox(
       height: 64,
       child: Row(
@@ -480,7 +500,27 @@ class _ControlsRow extends StatelessWidget {
               constraints: const BoxConstraints.tightFor(width: 56, height: 56),
             ),
           ),
-          const Expanded(child: SizedBox.shrink()),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(right: AppSpace.md),
+                child: TextButton.icon(
+                  key: const Key('quickCompareButton'),
+                  onPressed: onToggleCompare,
+                  style: TextButton.styleFrom(
+                    foregroundColor: viewingOriginal ? AppColors.primary : AppColors.textSecondary,
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+                  ),
+                  icon: const Icon(Icons.compare, size: 18),
+                  label: Text(compareLabel, maxLines: 1, overflow: TextOverflow.ellipsis, style: small?.copyWith(
+                    color: viewingOriginal ? AppColors.primary : AppColors.textSecondary,
+                    fontWeight: viewingOriginal ? FontWeight.w700 : FontWeight.w500,
+                  )),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -488,31 +528,32 @@ class _ControlsRow extends StatelessWidget {
 }
 
 class _Toolbar extends StatelessWidget {
-  const _Toolbar({required this.onTool, required this.onReset});
+  const _Toolbar({required this.onTool, required this.onReset, required this.canReset});
   final ValueChanged<EditorTool> onTool;
   final VoidCallback onReset;
+  final bool canReset;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final items = <(Key, IconData, String, VoidCallback?)>[
-      (const Key('tool_enhance'), Icons.auto_fix_high, l.toolEnhance, () => onTool(EditorTool.enhance)),
-      (const Key('tool_adjust'), Icons.tune, l.toolAdjust, () => onTool(EditorTool.adjust)),
-      (const Key('tool_compare'), Icons.compare, l.toolCompare, () => onTool(EditorTool.compare)),
-      (const Key('resetButton'), Icons.restart_alt, l.reset, onReset),
-      (const Key('tool_trim'), Icons.content_cut, l.toolTrim, null),
-      (const Key('tool_speed'), Icons.speed, l.toolSpeed, null),
-      (const Key('tool_audio'), Icons.music_note_outlined, l.toolAudio, null),
-      (const Key('tool_text'), Icons.text_fields, l.toolText, null),
-      (const Key('tool_stickers'), Icons.emoji_emotions_outlined, l.toolStickers, null),
-      (const Key('tool_overlay'), Icons.layers_outlined, l.toolOverlay, null),
-      (const Key('tool_effects'), Icons.auto_awesome_outlined, l.toolEffects, null),
-      (const Key('tool_captions'), Icons.closed_caption_outlined, l.toolCaptions, null),
-      (const Key('tool_filters'), Icons.filter_vintage_outlined, l.toolFilters, null),
-      (const Key('tool_crop'), Icons.crop, l.toolCrop, null),
-      (const Key('tool_canvas'), Icons.aspect_ratio_outlined, l.toolCanvas, null),
-      (const Key('tool_background'), Icons.wallpaper_outlined, l.toolBackground, null),
-      (const Key('tool_remove_bg'), Icons.person_remove_outlined, l.toolRemoveBg, null),
+    final items = <(Key, IconData, String, VoidCallback?, bool)>[
+      (const Key('tool_enhance'), Icons.auto_fix_high, l.toolEnhance, () => onTool(EditorTool.enhance), false),
+      (const Key('tool_adjust'), Icons.tune, l.toolAdjust, () => onTool(EditorTool.adjust), false),
+      (const Key('tool_compare'), Icons.compare, l.toolCompare, () => onTool(EditorTool.compare), false),
+      (const Key('resetButton'), Icons.restart_alt, l.reset, canReset ? onReset : null, false),
+      (const Key('tool_trim'), Icons.content_cut, l.toolTrim, null, true),
+      (const Key('tool_speed'), Icons.speed, l.toolSpeed, null, true),
+      (const Key('tool_audio'), Icons.music_note_outlined, l.toolAudio, null, true),
+      (const Key('tool_text'), Icons.text_fields, l.toolText, null, true),
+      (const Key('tool_stickers'), Icons.emoji_emotions_outlined, l.toolStickers, null, true),
+      (const Key('tool_overlay'), Icons.layers_outlined, l.toolOverlay, null, true),
+      (const Key('tool_effects'), Icons.auto_awesome_outlined, l.toolEffects, null, true),
+      (const Key('tool_captions'), Icons.closed_caption_outlined, l.toolCaptions, null, true),
+      (const Key('tool_filters'), Icons.filter_vintage_outlined, l.toolFilters, null, true),
+      (const Key('tool_crop'), Icons.crop, l.toolCrop, null, true),
+      (const Key('tool_canvas'), Icons.aspect_ratio_outlined, l.toolCanvas, null, true),
+      (const Key('tool_background'), Icons.wallpaper_outlined, l.toolBackground, null, true),
+      (const Key('tool_remove_bg'), Icons.person_remove_outlined, l.toolRemoveBg, null, true),
     ];
     final textScale = (MediaQuery.textScalerOf(context).scale(10) / 10).clamp(1.0, 1.6);
     return Container(
@@ -525,33 +566,38 @@ class _Toolbar extends StatelessWidget {
         itemBuilder: (context, index) {
           final item = items[index];
           final available = item.$4 != null;
+          final comingSoon = item.$5;
+          final color = available ? AppColors.textPrimary : AppColors.textSecondary;
           return SizedBox(
             width: 80,
             child: InkWell(
               key: item.$1,
-              onTap: item.$4 ?? () {
-                final messenger = ScaffoldMessenger.of(context);
-                messenger.hideCurrentSnackBar();
-                messenger.showSnackBar(SnackBar(content: Text(l.comingSoonMessage)));
-              },
+              onTap: item.$4 ?? (comingSoon
+                  ? () {
+                      final messenger = ScaffoldMessenger.of(context);
+                      messenger.hideCurrentSnackBar();
+                      messenger.showSnackBar(SnackBar(content: Text(l.comingSoonMessage)));
+                    }
+                  : null),
               child: Semantics(
                 button: true,
-                label: available ? item.$3 : '${item.$3} (${l.comingSoon})',
+                enabled: available,
+                label: comingSoon ? '${item.$3} (${l.comingSoon})' : item.$3,
                 excludeSemantics: true,
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(item.$2, size: 26, color: available ? AppColors.textPrimary : AppColors.textSecondary),
+                    Icon(item.$2, size: 26, color: color),
                     const SizedBox(height: AppSpace.xs),
                     Text(
                       item.$3,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, color: available ? AppColors.textPrimary : AppColors.textSecondary),
+                      style: TextStyle(fontSize: 11, color: color),
                     ),
-                    if (!available)
+                    if (comingSoon)
                       Text(l.comingSoon, style: const TextStyle(fontSize: 10, color: AppColors.textSecondary)),
                   ],
                   ),
@@ -594,7 +640,7 @@ class _ToolPanel extends ConsumerWidget {
                 onChanged: ctl.setEnabled,
                 dense: true,
               ),
-              PresetStrip(selected: enhance.preset, enabled: true, onSelected: ctl.selectPreset),
+              PresetStrip(selected: enhance.preset, enabled: enhance.enabled, onSelected: ctl.selectPreset),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
                 child: Row(

@@ -192,7 +192,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       _EditTab(
           onImport: busy ? null : controller.pickAndImport,
           onCamera: busy ? null : _showCameraIphoneOnly),
-      const _LibraryTab(),
+      _LibraryTab(onImport: busy ? null : controller.pickAndImport),
       const SettingsPage(embedded: true),
     ];
 
@@ -239,7 +239,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   Widget _buildPager(AppLocalizations l,
       {required bool busy, required Widget? overlay, required VoidCallback onImport}) {
     // Leave room under the page switcher for the Flutter pages.
-    const switcherSpace = EdgeInsets.only(top: 64);
+    final switcherSpace = EdgeInsets.only(top: MediaQuery.paddingOf(context).top + 64);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
@@ -255,11 +255,18 @@ class _HomePageState extends ConsumerState<HomePage> {
                 onPageChanged: _onPageChanged,
                 physics: busy ? const NeverScrollableScrollPhysics() : null,
                 children: [
-                  const Padding(padding: switcherSpace, child: _LibraryTab()),
+                  Padding(
+                    padding: switcherSpace,
+                    child: _LibraryTab(
+                      inPager: true,
+                      onImport: busy ? null : onImport,
+                      onCamera: busy ? null : () => _goToPage(_cameraPage),
+                    ),
+                  ),
                   _CameraPage(controller: _camera, labels: _cameraLabels(l)),
                   Padding(
                       padding: switcherSpace,
-                      child: _EditTab(onImport: busy ? null : onImport, onCamera: null)),
+                      child: _EditTab(inPager: true, onImport: busy ? null : onImport, onCamera: null)),
                 ],
               ),
             ),
@@ -389,9 +396,10 @@ class _PageSwitcher extends StatelessWidget {
 }
 
 class _EditTab extends StatelessWidget {
-  const _EditTab({required this.onImport, required this.onCamera});
+  const _EditTab({required this.onImport, required this.onCamera, this.inPager = false});
   final VoidCallback? onImport;
   final VoidCallback? onCamera;
+  final bool inPager;
 
   @override
   Widget build(BuildContext context) {
@@ -416,6 +424,7 @@ class _EditTab extends StatelessWidget {
       primary: true,
     );
     return SafeArea(
+      top: !inPager,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(
             AppSpace.lg, AppSpace.lg, AppSpace.lg, AppSpace.xl),
@@ -610,13 +619,17 @@ class _ToolChip extends StatelessWidget {
 }
 
 class _LibraryTab extends StatelessWidget {
-  const _LibraryTab();
+  const _LibraryTab({this.onImport, this.onCamera, this.inPager = false});
+  final VoidCallback? onImport;
+  final VoidCallback? onCamera;
+  final bool inPager;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final theme = Theme.of(context);
     return SafeArea(
+      top: !inPager,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -641,6 +654,28 @@ class _LibraryTab extends StatelessWidget {
                     Text(l.libraryEmptyBody,
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodySmall),
+                    if (onImport != null || onCamera != null) ...[
+                      const SizedBox(height: AppSpace.xl),
+                      Wrap(
+                        spacing: AppSpace.md,
+                        runSpacing: AppSpace.sm,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          if (onImport != null)
+                            FilledButton.icon(
+                              onPressed: onImport,
+                              icon: const Icon(Icons.add),
+                              label: Text(l.newVideo),
+                            ),
+                          if (onCamera != null)
+                            OutlinedButton.icon(
+                              onPressed: onCamera,
+                              icon: const Icon(Icons.camera_alt_outlined),
+                              label: Text(l.sceneCamera),
+                            ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),

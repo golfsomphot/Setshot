@@ -133,7 +133,13 @@ class SettingsPage extends ConsumerWidget {
         ),
       );
     }
-    return Scaffold(appBar: AppBar(title: Text(l.settings)), body: list);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        appBar: AppBar(title: Text(l.settings)),
+        body: SafeArea(top: false, child: list),
+      ),
+    );
   }
 }
 

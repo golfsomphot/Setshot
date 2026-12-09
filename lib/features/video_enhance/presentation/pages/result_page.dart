@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:video_player/video_player.dart';
@@ -125,12 +126,14 @@ class _ResultPageState extends ConsumerState<ResultPage> {
     final player = _player;
     final ready = player != null && player.value.isInitialized;
 
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) ctl.backToEditor();
-      },
-      child: Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) ctl.backToEditor();
+        },
+        child: Scaffold(
         body: SafeArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -186,7 +189,10 @@ class _ResultPageState extends ConsumerState<ResultPage> {
                               )
                             : AspectRatio(
                                 aspectRatio: m.displayHeight == 0 ? 1 : m.displayAspectRatio,
-                                child: const ColoredBox(color: AppColors.surface),
+                                child: const ColoredBox(
+                                  color: AppColors.surface,
+                                  child: Center(child: CircularProgressIndicator()),
+                                ),
                               ),
                       ),
                     ),
@@ -223,14 +229,32 @@ class _ResultPageState extends ConsumerState<ResultPage> {
                     FilledButton.icon(
                       key: const Key('saveButton'),
                       onPressed: _saving || result.saved ? null : _save,
-                      icon: Icon(result.saved ? Icons.check : Icons.download),
+                      style: result.saved
+                          ? FilledButton.styleFrom(
+                              disabledForegroundColor: AppColors.primary,
+                              disabledBackgroundColor: AppColors.surfaceRaised,
+                            )
+                          : null,
+                      icon: _saving
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(result.saved ? Icons.check_circle : Icons.download),
                       label: Text(_saving ? l.saving : (result.saved ? l.saved : l.saveVideo)),
                     ),
                     const SizedBox(height: AppSpace.md),
                     OutlinedButton.icon(
                       key: const Key('shareButton'),
                       onPressed: _sharing ? null : _share,
-                      icon: const Icon(Icons.ios_share),
+                      icon: _sharing
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.ios_share),
                       label: Text(l.share),
                     ),
                     const SizedBox(height: AppSpace.sm),
@@ -246,6 +270,7 @@ class _ResultPageState extends ConsumerState<ResultPage> {
           ),
         ),
       ),
+    ),
     );
   }
 }
