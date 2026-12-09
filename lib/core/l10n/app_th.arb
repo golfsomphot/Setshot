@@ -53,6 +53,41 @@
   "analysisFallbackNotice": "วิเคราะห์วิดีโอไม่สำเร็จ ใช้พรีเซ็ตธรรมชาติแทน",
   "recommendedNotice": "แนะนำ: {preset}",
   "exportSettingsTitle": "ตั้งค่าการส่งออก",
+  "exportDestinationTitle": "โพสต์ไปที่",
+  "destTiktok": "TikTok",
+  "destInstagramReels": "Instagram Reels",
+  "destFacebookReels": "Facebook Reels",
+  "destYoutubeShorts": "YouTube Shorts",
+  "destOriginal": "ต้นฉบับ",
+  "destTooLong": "{platform} รับคลิปยาวไม่เกิน {limit} วินาที คลิปนี้ยาว {length} วินาที",
+  "@destTooLong": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      },
+      "length": {
+        "type": "String"
+      }
+    }
+  },
+  "destTooShort": "{platform} รับคลิปอย่างน้อย {limit} วินาที คลิปนี้ยาว {length} วินาที",
+  "@destTooShort": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      },
+      "length": {
+        "type": "String"
+      }
+    }
+  },
+  "destMutedNote": "คลิปนี้ไม่มีเสียง TikTok อาจไม่แนะนำวิดีโอที่ปิดเสียง",
   "presetTiktokHd": "TikTok HD",
   "resolution": "ความละเอียด",
   "frameRate": "อัตราเฟรม",

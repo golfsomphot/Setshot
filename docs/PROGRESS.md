@@ -1,5 +1,12 @@
 # บันทึกความคืบหน้า
 
+## 8 ธ.ค. 2569: เลือกปลายทางตอนส่งออก (TikTok / Reels / Facebook / Shorts)
+
+- หน้าส่งออกมีแถว "โพสต์ไปที่": TikTok, Instagram Reels, Facebook Reels, YouTube Shorts, ต้นฉบับ แตะแล้วตั้ง 1080p แนวตั้ง 9:16 (ไม่ตัดภาพ) H.264 ให้ทันที ปรับต่อเองได้ (ชิปจะหลุดเมื่อแก้ค่าเอง)
+- ทุกปลายทางแนวตั้งใช้ค่าเข้ารหัสเดียวกัน ต่างกันที่ความยาวที่รับ แอปเตือนเมื่อคลิปยาวเกิน/สั้นไป: TikTok 180 วิ ([TikTok API docs](https://developers.tiktok.com/docs/en/content-posting-api-media-transfer-guide)), Facebook Reels 3–90 วิ ([Meta Reels API](https://developers.secure.facebook.com/documentation/video-api/guides/reels-publishing)), Instagram แนะนำ ≤3 นาที ([Creators FAQ](https://creators.instagram.com/faq?locale=en_US)), YouTube Shorts ≤3 นาที ([YouTube Help](https://support.google.com/youtube/answer/10059070)) TikTok เตือนเพิ่มเมื่อคลิปไม่มีเสียง
+- ที่ตรวจไม่ได้: หน้าสเปกทางการของ TikTok/Instagram Help ที่โหลดไม่ขึ้น (เป็นหน้า JavaScript) จึงไม่ได้ใส่ค่าที่แหล่งไม่ยืนยัน (เช่น บิตเรตเฉพาะแพลตฟอร์ม)
+- ตรวจแล้ว: `flutter analyze` สะอาด, Flutter tests 131 ผ่าน (เพิ่มกรณีปลายทาง); ยังไม่ได้ลองบนเครื่อง
+
 ## 8 ธ.ค. 2569: ตั้งค่า AI ให้ง่ายขึ้น + จัดช่องว่างแถบบนของกล้อง
 
 - **ตั้งค่า AI:** หน้าตั้งค่ามีตัวเลือก (1) **Apple Intelligence ในเครื่อง** เป็นค่าเริ่มต้น ไม่ต้องใส่ key ไม่ต้องล็อกอิน ไม่ส่งข้อมูลออก (ต้อง iOS 26+ บนเครื่องรองรับ และโมเดลของ Apple รองรับบางภาษา ภาษาไทยยังไม่ได้ตรวจ) (2) AI ของตัวเองด้วย key: ปุ่ม "วาง key" และ "เลือกโมเดลจากรายการ" (เรียก `GET /models`) แทนการพิมพ์

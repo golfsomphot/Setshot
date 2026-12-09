@@ -70,6 +70,41 @@
     }
   },
   "exportSettingsTitle": "Export settings",
+  "exportDestinationTitle": "Post to",
+  "destTiktok": "TikTok",
+  "destInstagramReels": "Instagram Reels",
+  "destFacebookReels": "Facebook Reels",
+  "destYoutubeShorts": "YouTube Shorts",
+  "destOriginal": "Original",
+  "destTooLong": "{platform} accepts clips up to {limit} s. This clip is {length} s.",
+  "@destTooLong": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      },
+      "length": {
+        "type": "String"
+      }
+    }
+  },
+  "destTooShort": "{platform} needs clips of at least {limit} s. This clip is {length} s.",
+  "@destTooShort": {
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      },
+      "length": {
+        "type": "String"
+      }
+    }
+  },
+  "destMutedNote": "This clip has no sound. TikTok may not recommend muted videos.",
   "presetTiktokHd": "TikTok HD",
   "resolution": "Resolution",
   "frameRate": "Frame rate",

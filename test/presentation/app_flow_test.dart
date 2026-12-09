@@ -342,9 +342,21 @@ void main() {
     await settle(tester);
     expect(engine.requests, isEmpty); // opening the panel never exports
 
-    for (final label in ['480P', '720P', '2K', '4K', '24', '25', '30', '50', '60', '5', '100']) {
+    await tester.dragUntilVisible(find.text('Bitrate (Mbps)'), find.byKey(const Key('exportSheetList')), const Offset(0, -100));
+    await tester.drag(find.byKey(const Key('exportSheetList')), const Offset(0, -200));
+    await settle(tester);
+    for (final label in ['5', '100']) {
       expect(find.text(label), findsWidgets, reason: label);
     }
+    await tester.drag(find.byKey(const Key('exportSheetList')), const Offset(0, 2000));
+    await settle(tester);
+    await tester.dragUntilVisible(find.text('60'), find.byKey(const Key('exportSheetList')), const Offset(0, -50));
+    for (final label in ['480P', '720P', '2K', '4K', '24', '25', '30', '50', '60']) {
+      expect(find.text(label), findsWidgets, reason: label);
+    }
+    await tester.drag(find.byKey(const Key('exportSheetList')), const Offset(0, 2000));
+    await settle(tester);
+    await tester.dragUntilVisible(find.text('Bitrate (Mbps)'), find.byKey(const Key('exportSheetList')), const Offset(0, -100));
     expect(find.text('Bitrate (Mbps)'), findsOneWidget);
     expect(find.text('Recommended for this video (15)'), findsOneWidget);
     await tester.dragUntilVisible(
@@ -385,6 +397,34 @@ void main() {
     expect(engine.requests, isEmpty);
   });
 
+  testWidgets('export destination chips set a 9:16 encode and warn when the clip is too long', (tester) async {
+    final engine = FakeEngine()
+      ..source = const VideoMetadata(
+          localPath: '/x', width: 1080, height: 1920, durationMs: 157000, nominalFps: 30, audioPresent: true);
+    final container = await pumpApp(tester, engine: engine);
+    await importVideo(tester);
+    await tester.tap(find.byKey(const Key('outputIndicator')));
+    await settle(tester);
+
+    await tester.tap(find.byKey(const Key('destination_facebookReels')));
+    await settle(tester);
+    final s = container.read(sessionControllerProvider).exportSettings;
+    expect(s.aspectMode, AspectMode.fit916);
+    expect(s.resolution, ExportResolution.p1080);
+    expect(tester.widget<ChoiceChip>(find.byKey(const Key('destination_facebookReels'))).selected, isTrue);
+    expect(find.text('Facebook Reels accepts clips up to 90 s. This clip is 157 s.'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('destination_tiktok')));
+    await settle(tester);
+    expect(find.byKey(const Key('destinationNote')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('destination_original')));
+    await settle(tester);
+    expect(container.read(sessionControllerProvider).exportSettings.resolution, ExportResolution.original);
+    expect(tester.widget<ChoiceChip>(find.byKey(const Key('destination_tiktok'))).selected, isFalse);
+    expect(engine.requests, isEmpty);
+  });
+
   testWidgets('24 fps clip: frame rate cannot go above the source and the panel explains why', (tester) async {
     final engine = FakeEngine()
       ..source = const VideoMetadata(
@@ -393,6 +433,8 @@ void main() {
     await importVideo(tester);
     await tester.tap(find.byKey(const Key('outputIndicator')));
     await settle(tester);
+    await tester.dragUntilVisible(
+        find.byKey(const Key('fpsAboveSourceNote')), find.byKey(const Key('exportSheetList')), const Offset(0, -100));
     expect(find.text('Original: 24 fps'), findsOneWidget);
     expect(find.byKey(const Key('fpsAboveSourceNote')), findsOneWidget);
     await tester.drag(
