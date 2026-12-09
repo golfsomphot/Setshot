@@ -1,6 +1,7 @@
 # คู่มือการรันแอป Setshot บนมือถือจริง
 
 > เราทดสอบบน **มือถือจริงที่ต่อสาย** เท่านั้น ไม่ใช้โปรแกรมจำลองมือถือ (Simulator)
+> ถ้าจำเป็นต้องเปิดบน Simulator จริง ๆ ดูข้อ 7
 > โฟลเดอร์โปรเจกต์อยู่ที่ `/Users/golf/video_enhancer`
 
 ## สรุปสั้น ๆ
@@ -162,3 +163,53 @@ packages/video_enhancer_native/ios/Harness/run_harness.sh /tmp   # ทดสอ�
 | แอปไม่ขึ้นเลยบน iOS 27 | iOS 27 บังคับให้แอปใช้ระบบหน้าต่างแบบใหม่ ซึ่งตั้งไว้แล้วใน `ios/Runner/AppDelegate.swift` ห้ามลบส่วนนี้ |
 | build Android แล้วขึ้น error คำว่า `jlink` | เครื่องมือ build ของ Android รุ่นเก่าไม่เข้ากับ Java 21 ตอนนี้อัปเกรดให้แล้ว |
 | `pod install` ขึ้นคำเตือนเรื่อง base configuration | เป็นคำเตือนปกติ ไม่มีผลกับการ build |
+| build ลง Simulator แล้วขึ้น `Flutter.framework/Flutter does not contain arm64 x86_64` | `lipo` ของ Xcode 27 ไม่รับการเช็คหลายสถาปัตยกรรมพร้อมกันแบบที่ Flutter 3.24 ใช้ ให้ build ผ่าน `xcodebuild` เฉพาะ arm64 ตามข้อ 7 |
+
+---
+
+## 7. รันบน Simulator (ไม่ใช่วิธีหลัก)
+
+ใช้เมื่อไม่มี iPhone ให้ลอง ผลบน Simulator ใช้แทนการทดสอบบนมือถือจริงไม่ได้
+(Simulator ไม่มีกล้องจริง และความเร็วตอนส่งออกวิดีโอไม่ตรงกับมือถือ)
+
+ห้ามใช้ `flutter build ios --simulator` ตรง ๆ เพราะจะพัง (ดูข้อ 6) ให้ทำตามนี้
+
+```sh
+cd /Users/golf/video_enhancer
+
+# 1) เตรียมไลบรารีและไฟล์ตั้งค่า ต้องทำใหม่ทุกครั้งที่แก้โค้ด Dart หรือ pubspec.yaml
+flutter pub get
+flutter build ios --debug --simulator --config-only
+cd ios && pod install && cd ..
+
+# 2) build เฉพาะ arm64 ใช้ได้กับ Mac ชิป Apple ทุกรุ่นตั้งแต่ M1 (Mac ชิป Intel ใช้ขั้นตอนนี้ไม่ได้)
+cd ios
+xcodebuild -workspace Runner.xcworkspace -scheme Runner -configuration Debug \
+  -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath ../build/sim_dd ARCHS=arm64 ONLY_ACTIVE_ARCH=YES build
+cd ..
+```
+
+ต้องจบด้วย `** BUILD SUCCEEDED **`
+ข้อความ error เรื่อง `NSBonjourServices` หรือ `NSLocalNetworkUsageDescription` ที่ขึ้นระหว่าง build ไม่มีผล ไม่ต้องสนใจ
+
+ติดตั้งและเปิดแอป (Simulator ใช้เครื่องหนัก เครื่องที่มี RAM 8 GB อาจค้างได้ ควรปิดโปรแกรมอื่นก่อน)
+
+```sh
+xcrun simctl boot "iPhone 18 Pro"
+open -a Simulator
+xcrun simctl install booted build/sim_dd/Build/Products/Debug-iphonesimulator/Runner.app
+xcrun simctl launch booted com.cliplift.app
+```
+
+เลิกใช้แล้วปิด Simulator และลบไฟล์ build (ประมาณ 550 MB)
+
+```sh
+xcrun simctl shutdown all
+rm -rf build/sim_dd
+```
+
+- ถ้าพิมพ์ `flutter` แล้วไม่เจอคำสั่ง ให้เพิ่มโฟลเดอร์ `bin` ของ Flutter 3.24.4 เข้า PATH ก่อน
+  เช่น `export PATH=<โฟลเดอร์ flutter>/bin:$PATH` (ดูที่อยู่ได้จาก `FLUTTER_ROOT` ใน `ios/Flutter/Generated.xcconfig`)
+- เปิดผ่าน Xcode ก็ได้: ทำขั้นที่ 1 แล้ว `open ios/Runner.xcworkspace` เลือก Runner กับ Simulator แล้วกด ▶︎
+  (ตอน Debug Xcode จะ build แค่ arm64 อยู่แล้ว)
