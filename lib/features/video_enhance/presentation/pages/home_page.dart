@@ -335,54 +335,67 @@ class _PageSwitcher extends StatelessWidget {
         bottom: false,
         child: SizedBox(
           height: 52,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (var i = 0; i < labels.length; i++)
-                      Semantics(
-                        button: true,
-                        selected: i == page,
-                        label: labels[i],
-                        excludeSemantics: true,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(24),
-                          onTap: onSelect == null ? null : () => onSelect!(i),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 40, minWidth: 48),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
-                              child: Center(
-                                child: Text(labels[i],
-                                    style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: i == page ? FontWeight.w700 : FontWeight.w500,
-                                        color: i == page ? AppColors.primary : AppColors.textSecondary)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+            child: Row(
+              children: [
+                const SizedBox(width: 48),
+                Expanded(
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: AppColors.divider.withOpacity(0.4)),
+                      ),
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (var i = 0; i < labels.length; i++)
+                              Semantics(
+                                button: true,
+                                selected: i == page,
+                                label: labels[i],
+                                excludeSemantics: true,
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(20),
+                                  onTap: onSelect == null ? null : () => onSelect!(i),
+                                  child: Container(
+                                    constraints: const BoxConstraints(minHeight: 34, minWidth: 48),
+                                    padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+                                    decoration: i == page
+                                        ? BoxDecoration(
+                                            color: AppColors.surfaceRaised,
+                                            borderRadius: BorderRadius.circular(20),
+                                          )
+                                        : null,
+                                    child: Center(
+                                      child: Text(labels[i],
+                                          style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: i == page ? FontWeight.w700 : FontWeight.w500,
+                                              color: i == page ? AppColors.primary : AppColors.textSecondary)),
+                                    ),
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
+                          ],
                         ),
                       ),
-                  ],
+                    ),
+                  ),
                 ),
-              ),
-              Positioned(
-                right: AppSpace.sm,
-                child: IconButton(
+                IconButton(
                   key: const Key('settingsButton'),
                   tooltip: settingsLabel,
                   icon: const Icon(Icons.settings_outlined),
                   onPressed: onSettings,
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
