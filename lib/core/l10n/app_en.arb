@@ -337,7 +337,7 @@
   "cameraAsk": "Ask camera",
   "cameraAskHint": "What do you want? (optional)",
   "cameraAskNoMatch": "AI could not set the camera from this preview. You can still shoot with the current settings.",
-  "cameraAskDone": "Camera set to",
+  "cameraAskDone": "Camera set by AI",
   "cameraMic": "Speak",
   "cameraListening": "Listening…",
   "cameraVoiceUnsupported": "Voice commands are not available on this iPhone for this language.",

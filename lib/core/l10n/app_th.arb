@@ -245,7 +245,7 @@
   "cameraAsk": "ถามกล้อง",
   "cameraAskHint": "บอกสิ่งที่ต้องการ (ไม่ใส่ก็ได้)",
   "cameraAskNoMatch": "AI ยังตั้งค่าจากภาพนี้ไม่ได้ คุณยังถ่ายด้วยค่าปัจจุบันได้",
-  "cameraAskDone": "ตั้งกล้องเป็น",
+  "cameraAskDone": "AI ตั้งค่ากล้องแล้ว",
   "cameraMic": "พูด",
   "cameraListening": "กำลังฟัง…",
   "cameraVoiceUnsupported": "iPhone เครื่องนี้ยังสั่งด้วยเสียงภาษานี้ไม่ได้",

@@ -80,9 +80,11 @@ class _HomePageState extends ConsumerState<HomePage> {
     final provider = capabilities['provider'] == 'gemini' ? geminiCameraAdvisorProvider : cameraAdvisorProvider;
     try {
       final advice = await ref.read(provider).advise(text, capabilities);
-      return advice?.settings;
+      return advice?.settings ?? {'aiError': 'no usable reply'};
     } on AiRequestException catch (e) {
       return {'aiError': e.reason};
+    } on Object catch (e) {
+      return {'aiError': e.runtimeType.toString()};
     }
   }
 

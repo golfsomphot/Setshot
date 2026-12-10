@@ -1412,7 +1412,7 @@ abstract class AppLocalizations {
   /// No description provided for @cameraAskDone.
   ///
   /// In en, this message translates to:
-  /// **'Camera set to'**
+  /// **'Camera set by AI'**
   String get cameraAskDone;
 
   /// No description provided for @cameraMic.

@@ -716,7 +716,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'AI could not set the camera from this preview. You can still shoot with the current settings.';
 
   @override
-  String get cameraAskDone => 'Camera set to';
+  String get cameraAskDone => 'Camera set by AI';
 
   @override
   String get cameraMic => 'Speak';

@@ -171,6 +171,7 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
     private let aiField = UITextField()
     private let micButton = RoundButton(type: .system)
     private let sendButton = RoundButton(type: .system)
+    private let askAIButton = RoundButton(type: .system)
     private let aiSpinner = UIActivityIndicatorView(style: .medium)
     private let speech = SpeechListener()
     private var aiMode = false
@@ -326,6 +327,7 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
         for item in kindRow.arrangedSubviews { (item as? UIButton)?.isEnabled = idle }
         lensRow.isUserInteractionEnabled = idle
         flipButton.isEnabled = idle
+        askAIButton.isEnabled = idle
         formatButton.isEnabled = idle
         sceneButton.isEnabled = idle && !aiBusy
         flashButton.isEnabled = idle || isRecording
@@ -416,6 +418,15 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
         flipButton.accessibilityLabel = label("flip")
         flipButton.addTarget(self, action: #selector(flipCamera), for: .touchUpInside)
         bottomPanel.addSubview(flipButton)
+
+        // Next to the shutter: sends the live preview to the chosen AI before the user shoots.
+        styleCircle(askAIButton)
+        askAIButton.setImage(UIImage(systemName: "sparkles"), for: .normal)
+        askAIButton.tintColor = UIColor.cameraAccentInk
+        askAIButton.backgroundColor = UIColor.cameraAccent
+        askAIButton.accessibilityLabel = label("send")
+        askAIButton.addTarget(self, action: #selector(submitTapped), for: .touchUpInside)
+        bottomPanel.addSubview(askAIButton)
 
         lensRow.axis = .horizontal
         lensRow.alignment = .center
@@ -615,6 +626,10 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
             flipButton.centerYAnchor.constraint(equalTo: shutterButton.centerYAnchor),
             flipButton.widthAnchor.constraint(equalToConstant: 44),
             flipButton.heightAnchor.constraint(equalToConstant: 44),
+            askAIButton.leadingAnchor.constraint(equalTo: shutterButton.trailingAnchor, constant: 24),
+            askAIButton.centerYAnchor.constraint(equalTo: shutterButton.centerYAnchor),
+            askAIButton.widthAnchor.constraint(equalToConstant: 44),
+            askAIButton.heightAnchor.constraint(equalToConstant: 44),
             lensRow.centerXAnchor.constraint(equalTo: bottomPanel.centerXAnchor),
             lensRow.bottomAnchor.constraint(equalTo: kindRow.topAnchor, constant: -6),
             lensRow.heightAnchor.constraint(equalToConstant: 40),
@@ -1766,6 +1781,10 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
             setAIBusy(false)
             return showToast(label("aiNoMatch"))
         }
+        if let reason = settings["aiError"] as? String {
+            setAIBusy(false)
+            return showToast("\(label("aiNoMatch")) (\(reason.prefix(120)))")
+        }
         if let command = settings["command"] as? String {
             setAIBusy(false)
             aiField.text = nil
@@ -1775,20 +1794,8 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
         applyExternalSettings(settings) { applied in
             self.aiField.text = nil
             self.setAIBusy(false)
-            self.showToast(self.aiSummary(applied))
+            self.showToast(self.label("aiDone"))
         }
-    }
-
-    /// "Camera set to Night sky · 10 s · ISO 1600" from the values that were really applied.
-    private func aiSummary(_ applied: [String: Any]) -> String {
-        var parts = [customSceneName ?? label(mode.rawValue)]
-        if let shutter = applied["shutter"] as? Double, shutter > 0 {
-            parts.append(shutter >= 1 ? "\(Int(shutter.rounded())) s" : "1/\(Int((1 / shutter).rounded()))")
-        }
-        if let iso = applied["iso"] as? Double { parts.append("ISO \(Int(iso.rounded()))") }
-        if let kelvin = applied["kelvin"] as? Double { parts.append("\(Int(kelvin.rounded()))K") }
-        if let zoom = applied["zoom"] as? Double { parts.append(String(format: "%.1f×", zoom)) }
-        return label("aiDone") + " " + parts.joined(separator: " · ")
     }
 
     // ── For Flutter (advisor) ──

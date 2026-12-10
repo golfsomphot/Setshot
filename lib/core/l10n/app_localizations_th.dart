@@ -713,7 +713,7 @@ class AppLocalizationsTh extends AppLocalizations {
       'AI ยังตั้งค่าจากภาพนี้ไม่ได้ คุณยังถ่ายด้วยค่าปัจจุบันได้';
 
   @override
-  String get cameraAskDone => 'ตั้งกล้องเป็น';
+  String get cameraAskDone => 'AI ตั้งค่ากล้องแล้ว';
 
   @override
   String get cameraMic => 'พูด';
