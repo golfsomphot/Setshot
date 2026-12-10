@@ -8,10 +8,15 @@ Pod::Spec.new do |s|
   s.author           = { 'ClipLift' => 'dev@example.invalid' }
   s.source           = { :path => '.' }
   s.source_files     = 'Classes/**/*'
+  s.public_header_files = 'Classes/**/*.h'
   s.dependency 'Flutter'
   s.platform = :ios, '15.0'
+  s.weak_frameworks = 'FoundationModels'
   s.frameworks = 'AVFoundation', 'CoreImage', 'CoreMedia', 'CoreVideo', 'Metal', 'Photos', 'PhotosUI'
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES', 'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386' }
   s.swift_version = '5.0'
-  s.resource_bundles = {'video_enhancer_native_privacy' => ['Resources/PrivacyInfo.xcprivacy']}
+  s.resource_bundles = {
+    'video_enhancer_native_privacy' => ['Resources/PrivacyInfo.xcprivacy'],
+    'video_enhancer_native_scenes' => ['Resources/scene_guides.json'],
+  }
 end

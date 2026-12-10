@@ -32,6 +32,8 @@ class _ResultPageState extends ConsumerState<ResultPage> {
       _player?.initialize().then((_) {
         if (mounted) setState(() {});
       }).catchError((Object _) {
+        _player?.removeListener(_tick);
+        _player?.dispose();
         if (mounted) setState(() => _player = null);
       });
       _player?.addListener(_tick);
@@ -61,6 +63,8 @@ class _ResultPageState extends ConsumerState<ResultPage> {
       ref.read(sessionControllerProvider.notifier).markSaved();
     } on EngineException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(errorMessage(l, e))));
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(errorMessage(l, const EngineException(EngineErrorCode.unknown)))));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -82,6 +86,31 @@ class _ResultPageState extends ConsumerState<ResultPage> {
     } finally {
       if (mounted) setState(() => _sharing = false);
     }
+  }
+
+  /// Leaving deletes the exported file, so an unsaved result needs a confirmation.
+  Future<void> _enhanceAnother() async {
+    final result = ref.read(sessionControllerProvider).result;
+    if (result != null && !result.saved) {
+      final l = AppLocalizations.of(context);
+      final leave = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(l.discardResultTitle),
+          content: Text(l.discardResultBody),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(l.cancel)),
+            TextButton(
+              key: const Key('discardResultButton'),
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(l.discardResultAction),
+            ),
+          ],
+        ),
+      );
+      if (leave != true || !mounted) return;
+    }
+    await ref.read(sessionControllerProvider.notifier).closeSession();
   }
 
   @override
@@ -207,7 +236,7 @@ class _ResultPageState extends ConsumerState<ResultPage> {
                     const SizedBox(height: AppSpace.sm),
                     TextButton(
                       key: const Key('enhanceAnotherButton'),
-                      onPressed: ctl.closeSession,
+                      onPressed: _saving || _sharing ? null : _enhanceAnother,
                       child: Text(l.enhanceAnother),
                     ),
                   ],

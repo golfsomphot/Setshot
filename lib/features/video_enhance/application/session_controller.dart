@@ -96,7 +96,12 @@ class SessionController extends Notifier<SessionState> {
   @override
   SessionState build() => const SessionState();
 
-  Future<void> pickAndImport() async {
+  Future<void> pickAndImport() => _import();
+
+  /// Opens a clip the camera just recorded in the editor (same steps as picking one).
+  Future<void> importFile(String sourcePath) => _import(fromPath: sourcePath);
+
+  Future<void> _import({String? fromPath}) async {
     if (state.isBusyImporting || state.phase == SessionPhase.exporting) return;
     final gen = ++_generation;
     final store = ref.read(workspaceStoreProvider);
@@ -114,7 +119,7 @@ class SessionController extends Notifier<SessionState> {
       if (gen != _generation) return _discard(store, ws);
       state = state.copyWith(workspace: () => ws);
 
-      final path = await engine.pickVideo(ws.input.path);
+      final path = fromPath == null ? await engine.pickVideo(ws.input.path) : await store.importFile(ws, fromPath);
       if (gen != _generation) return _discard(store, ws);
       if (path == null) {
         // PICK_CANCELLED: return silently.

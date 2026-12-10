@@ -37,12 +37,12 @@ EXTERNAL SOURCES:
 
 SPEC CHECKSUMS:
   Flutter: e0871f40cf51350855a761d2e70bf5af5b9b5de7
-  package_info_plus: c0502532a26c7662a62a356cebe2692ec5fe4ec4
-  path_provider_foundation: 2b6b4c569c0fb62ec74538f866245ac84301af46
-  share_plus: 8b6f8b3447e494cca5317c8c3073de39b3600d1f
-  video_enhancer_native: c87d12845249e78dd38056481049214b5f84d099
-  video_player_avfoundation: 7c6c11d8470e1675df7397027218274b6d2360b3
+  package_info_plus: af8e2ca6888548050f16fa2f1938db7b5a5df499
+  path_provider_foundation: 080d55be775b7414fd5a5ef3ac137b97b097e564
+  share_plus: 50da8cb520a8f0f65671c6c6a99b3617ed10a58a
+  video_enhancer_native: e8257cf64c2c7bd1f71a44197fafc6be9760954e
+  video_player_avfoundation: 2cef49524dd1f16c5300b9cd6efd9611ce03639b
 
 PODFILE CHECKSUM: be4663332fca77601dd6736e3676fe47177084e1
 
-COCOAPODS: 1.16.2
+COCOAPODS: 1.17.0

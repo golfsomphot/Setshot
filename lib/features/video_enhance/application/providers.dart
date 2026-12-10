@@ -8,6 +8,10 @@ import 'package:video_player/video_player.dart';
 import '../data/gallery_repository.dart';
 import '../data/video_engine_repository.dart';
 import '../data/workspace_store.dart';
+import 'ai_settings.dart';
+import 'apple_camera_advisor.dart';
+import 'camera_advisor.dart';
+import 'openai_camera_advisor.dart';
 import 'preset_analyzer.dart';
 
 /// App-level configuration (spec §1: 180 s MVP cap, configurable).
@@ -67,3 +71,15 @@ final playerFactoryProvider = Provider<PlayerFactory>((ref) => (path) => VideoPl
 /// iOS uses the native AVPlayerLayer preview with live filters (correct
 /// colour, enhanced while playing). Tests and Android use video_player.
 final useNativePreviewProvider = Provider<bool>((ref) => Platform.isIOS);
+
+/// Turns "I want to shoot stars" into camera settings: the user's AI model when set up, otherwise offline rules.
+final cameraAdvisorProvider = Provider<CameraAdvisor>((ref) {
+  final settings = ref.watch(aiSettingsProvider).valueOrNull ?? AiSettings.off;
+  final CameraAdvisor? ai = !settings.ready
+      ? null
+      : (settings.usesApple ? AppleCameraAdvisor(settings) : OpenAiCameraAdvisor(settings));
+  return AiFirstCameraAdvisor(rules: const RuleCameraAdvisor(), ai: ai);
+});
+
+/// iOS shows the live scene camera as a page; tests show a placeholder instead.
+final useNativeCameraProvider = Provider<bool>((ref) => Platform.isIOS);

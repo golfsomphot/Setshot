@@ -38,6 +38,23 @@ enum QualityPreset { low, recommended, high, custom }
 
 enum ExportPreset { tiktokHd, tiktokHdrUltra, original }
 
+/// Where the clip will be posted. Every vertical destination shares the same
+/// encode (1080p 9:16, H.264); they differ in the length they accept.
+/// Limits: TikTok API docs (3 min for all creators), Meta Reels API docs
+/// (3–90 s), Instagram creators FAQ (≤3 min is recommended), YouTube Help (Shorts ≤3 min).
+enum ExportDestination {
+  tiktok(maxSeconds: 180),
+  instagramReels(maxSeconds: 180),
+  facebookReels(minSeconds: 3, maxSeconds: 90),
+  youtubeShorts(maxSeconds: 180);
+
+  const ExportDestination({this.minSeconds = 0, required this.maxSeconds});
+  final int minSeconds;
+  final int maxSeconds;
+
+  static const verticalSettings = ExportSettings(aspectMode: AspectMode.fit916);
+}
+
 class OutputSize {
   const OutputSize(this.width, this.height);
   final int width;

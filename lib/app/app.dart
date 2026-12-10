@@ -76,7 +76,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
       SessionPhase.importing ||
       SessionPhase.inspecting ||
       SessionPhase.analyzing =>
-        Theme(key: const ValueKey('home'), data: buildLightTheme(), child: const HomePage()),
+        const HomePage(key: ValueKey('home')),
       SessionPhase.editing => const EditorPage(key: ValueKey('editor')),
       SessionPhase.exporting => const ExportProgressPage(key: ValueKey('export')),
       SessionPhase.result => const ResultPage(key: ValueKey('result')),

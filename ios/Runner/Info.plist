@@ -2,8 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Setshot uses the camera to take photos and videos with scene presets.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Setshot records sound with your videos and listens when you speak a camera command.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Setshot turns your spoken camera commands into text on your iPhone.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>ClipLift saves your enhanced videos to your photo library.</string>
+	<string>Setshot saves your photos and enhanced videos to your photo library.</string>
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>en</string>
@@ -12,7 +18,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>ClipLift</string>
+	<string>Setshot</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -20,7 +26,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>ClipLift</string>
+	<string>Setshot</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

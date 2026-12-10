@@ -1,0 +1,272 @@
+{
+  "version": 1,
+  "retrieved": "2026-12-08",
+  "comment": "Camera scene presets. Every number must come from a listed source, or be named in appChoices. Exposure references are converted to the phone lens by (f-number)^2 (see ExposureMath.swift). A scene with enabled=false is hidden.",
+  "scenes": {
+    "concert": {
+      "enabled": true,
+      "common": {
+        "shutter": 0.005,
+        "bias": -1
+      },
+      "video": {
+        "shutter": 0.008333
+      },
+      "sources": [
+        {
+          "title": "Adobe: camera settings for concert photography",
+          "url": "https://adobe.com/au/creativecloud/photography/hub/guides/how-to-choose-camera-settings-for-concert-photography.html",
+          "quote": "start with a shutter speed between 1/100 to 1/200."
+        },
+        {
+          "title": "Fstoppers: better concert photos with your phone",
+          "url": "https://fstoppers.com/education/how-get-better-concert-photos-your-phone-901358",
+          "quote": "Dial in a manual shutter speed around 1/180 s or 1/250 s to keep the movement frozen, and let the ISO stay on \"Auto\""
+        },
+        {
+          "title": "Fstoppers (exposure)",
+          "url": "https://fstoppers.com/education/how-get-better-concert-photos-your-phone-901358",
+          "quote": "tap on the brightest part of the scene and slide the exposure icon down."
+        }
+      ],
+      "appChoices": [
+        "Photo shutter 1/200 s is inside both sources' ranges (1/100-1/200 and 1/180-1/250).",
+        "Exposure -1 EV: the source only says to slide exposure down, without a number; -1 is our choice.",
+        "Video shutter 1/120 s is our choice (no source).",
+        "ISO follows the light when the scene is chosen, then stays fixed; choose the scene again if the stage light changes a lot.",
+        "White balance stays automatic: Adobe says stage lights move too fast to set it by hand."
+      ],
+      "why": {
+        "en": "A fast shutter freezes moving performers. Exposure is lowered so bright stage lights do not turn them into white ghosts, and white balance stays automatic because stage lights change too fast to set by hand.",
+        "th": "ชัตเตอร์เร็วช่วยหยุดการเคลื่อนไหวของนักแสดง ลดแสงลงเพื่อไม่ให้แสงสว่างบนเวทีทำให้คนขาวจ้า และปล่อยสมดุลสีอัตโนมัติเพราะไฟเวทีเปลี่ยนเร็วเกินกว่าจะตั้งเอง"
+      }
+    },
+    "nightSky": {
+      "enabled": true,
+      "common": {
+        "iso": 1600,
+        "kelvin": 5600,
+        "focus": "infinity",
+        "reference": {
+          "aperture": 2,
+          "seconds": 15,
+          "iso": 1600
+        }
+      },
+      "photo": {
+        "stack": {
+          "maxTotalSeconds": 20,
+          "maxFrames": 20,
+          "minFrames": 3
+        }
+      },
+      "video": {
+        "shutter": 0.041667,
+        "iso": "max",
+        "fps": 24
+      },
+      "sources": [
+        {
+          "title": "AstroBackyard: smartphone astrophotography",
+          "url": "https://astrobackyard.com/smartphone-astrophotography/",
+          "quote": "A good starting point is to try ISO 1600 and adjust the setting from there."
+        },
+        {
+          "title": "AstroBackyard (shutter)",
+          "url": "https://astrobackyard.com/smartphone-astrophotography/",
+          "quote": "Set the shutter speed to 15 seconds or more."
+        },
+        {
+          "title": "AstroBackyard (aperture, white balance, focus)",
+          "url": "https://astrobackyard.com/smartphone-astrophotography/",
+          "quote": "the fastest aperture your phone allows (F/2 is great)"
+        },
+        {
+          "title": "AstroBackyard (stacking)",
+          "url": "https://astrobackyard.com/smartphone-astrophotography/",
+          "quote": "take at least 10 images so you can try stacking later."
+        },
+        {
+          "title": "AstroBackyard (star trails)",
+          "url": "https://astrobackyard.com/smartphone-astrophotography/",
+          "quote": "star trails will appear after about 30 seconds (Use the 500 Rule)"
+        }
+      ],
+      "appChoices": [
+        "A phone cannot hold the shutter open 15 s, so the photo takes several short frames at the longest shutter the phone allows and adds them (a stack) to reach the same total exposure.",
+        "Total exposure is capped at 20 s (500 rule for a ~24 mm equivalent lens: 500 / 24).",
+        "The 15 s reference is the lower end of the source's 15-30 s; the lens is converted from F/2 to the phone's real aperture.",
+        "Video: shutter 1/24 s, 24 fps and the highest ISO are our choice (video shutter cannot be longer than one frame)."
+      ],
+      "why": {
+        "en": "Stars need about 15 s at F/2. Your phone cannot hold the shutter that long, so it takes several short frames and adds them together. Focus is set to infinity and white balance to daylight. Keep the phone on something steady.",
+        "th": "ดาวต้องใช้ชัตเตอร์ประมาณ 15 วินาทีที่ F/2 มือถือเปิดนานขนาดนั้นไม่ได้ จึงถ่ายหลายเฟรมสั้น ๆ แล้วบวกกัน โฟกัสตั้งไกลสุด สมดุลสี Daylight ควรวางมือถือบนที่มั่นคง"
+      }
+    },
+    "moon": {
+      "enabled": true,
+      "common": {
+        "iso": 100,
+        "kelvin": 5600,
+        "focus": "infinity",
+        "zoom": 8,
+        "reference": {
+          "aperture": 11,
+          "seconds": 0.01,
+          "iso": 100
+        }
+      },
+      "sources": [
+        {
+          "title": "Wikipedia: Looney 11 rule",
+          "url": "https://en.wikipedia.org/wiki/Looney_11_rule",
+          "quote": "set aperture to f/11 and shutter speed to the [reciprocal of the] ISO film speed"
+        },
+        {
+          "title": "Wikipedia: Looney 11 rule (example)",
+          "url": "https://en.wikipedia.org/wiki/Looney_11_rule",
+          "quote": "ISO 100: 1/100 or 1/125 second."
+        },
+        {
+          "title": "AstroBackyard (moon: white balance and zoom)",
+          "url": "https://astrobackyard.com/smartphone-astrophotography/",
+          "quote": "With the exception of the moon, you will not want to use your camera's digital zoom for most subjects."
+        }
+      ],
+      "appChoices": [
+        "Daylight white balance 5600 K comes from AstroBackyard's moon column.",
+        "Zoom 8x is the most the camera offers; beyond the telephoto lens it is a digital crop."
+      ],
+      "why": {
+        "en": "The moon is bright. The Looney 11 rule sets the shutter to 1/ISO at f/11; your lens opens wider, so the shutter is converted to a shorter time. Low ISO and daylight white balance.",
+        "th": "ดวงจันทร์สว่างมาก กฎ Looney 11 ตั้งชัตเตอร์ = 1/ISO ที่ f/11 เลนส์ของคุณเปิดกว้างกว่า จึงแปลงเป็นชัตเตอร์ที่สั้นลง ใช้ ISO ต่ำและสมดุลสี Daylight"
+      }
+    },
+    "sunset": {
+      "enabled": true,
+      "common": {
+        "bias": -1,
+        "kelvin": 6500
+      },
+      "sources": [
+        {
+          "title": "Skylum: camera settings for sunset",
+          "url": "https://blog.skylum.com/camera-settings-for-sunset/",
+          "quote": "The best camera settings for sunset are -1 or -2 EV."
+        },
+        {
+          "title": "Skylum (white balance)",
+          "url": "https://blog.skylum.com/camera-settings-for-sunset/",
+          "quote": "Daylight (5500K) or Cloudy (6000-7000K)"
+        }
+      ],
+      "appChoices": [
+        "-1 EV is the first of the source's \"-1 or -2 EV\".",
+        "6500 K sits in the source's Cloudy range (6000-7000 K), the warmer of its two presets."
+      ],
+      "why": {
+        "en": "Exposure is lowered by 1 EV, as the guide suggests, so the sky keeps its colour, with a warm white balance in the Cloudy range (6000-7000 K).",
+        "th": "ลดแสง 1 EV ตามคู่มือเพื่อให้ท้องฟ้าไม่ซีด และใช้สมดุลสีโทนอุ่นช่วง Cloudy (6000-7000K)"
+      }
+    },
+    "fireworks": {
+      "enabled": true,
+      "common": {
+        "focus": "infinity",
+        "kelvin": 5600,
+        "reference": {
+          "aperture": 9,
+          "seconds": 5,
+          "iso": 100
+        }
+      },
+      "photo": {
+        "iso": "min"
+      },
+      "video": {
+        "shutter": 0.033333
+      },
+      "sources": [
+        {
+          "title": "PhotoWorkout: fireworks settings from 922 long exposures",
+          "url": "https://www.photoworkout.com/fireworks-photography/",
+          "quote": "the median is 5 seconds, f/9 and ISO 100"
+        },
+        {
+          "title": "PhotoWorkout (settings table)",
+          "url": "https://www.photoworkout.com/fireworks-photography/",
+          "quote": "ISO 100 (or the lowest native); f/8 to f/11; 2 to 8 seconds; White balance: Daylight"
+        },
+        {
+          "title": "National Geographic: photographing fireworks",
+          "url": "https://www.nationalgeographic.com/photography/article/photographing-fireworks-tips",
+          "quote": "A good starting place for your settings is ISO 100, f/11, at 1/2 second."
+        }
+      ],
+      "appChoices": [
+        "The reference is the median of PhotoWorkout's 922 photos (f/9, 5 s, ISO 100), converted to the phone's real aperture; the photo uses the lowest ISO.",
+        "Video shutter 1/30 s is our choice (a video frame cannot be exposed longer); ISO is solved from the reference.",
+        "Use a tripod; the source calls it the one item that cannot be skipped."
+      ],
+      "why": {
+        "en": "Uses the median of 922 long-exposure fireworks photos (f/9, 5 s, ISO 100), converted to your lens: lowest ISO and a short shutter so the bursts do not blow out. Use a tripod.",
+        "th": "ใช้ค่ากลางของภาพพลุถ่ายนาน 922 ใบ (f/9, 5 วินาที, ISO 100) แปลงตามเลนส์ของคุณ: ISO ต่ำสุดและชัตเตอร์สั้นเพื่อไม่ให้พลุขาวเกิน ควรใช้ขาตั้ง"
+      }
+    },
+    "sports": {
+      "enabled": false,
+      "common": {
+        "shutter": 0.001
+      },
+      "video": {
+        "shutter": 0.002
+      },
+      "sources": [],
+      "appChoices": [
+        "Hidden: none of the sports guides could be read (Canon, B&H and Sony returned errors), so these values have no verified source yet."
+      ]
+    },
+    "starTrails": {
+      "enabled": true,
+      "common": {
+        "iso": "max",
+        "shutter": 1.0,
+        "kelvin": 5600,
+        "focus": "infinity",
+        "stack": {
+          "blend": "lighten",
+          "maxTotalSeconds": 600,
+          "maxFrames": 90,
+          "minFrames": 30
+        }
+      },
+      "video": {
+        "shutter": 0.041667,
+        "iso": "max",
+        "fps": 24,
+        "stack": null
+      },
+      "sources": [
+        {
+          "title": "AstroBackyard: smartphone astrophotography (star trails)",
+          "url": "https://astrobackyard.com/smartphone-astrophotography/",
+          "quote": "Rather than taking one long exposure... take several shots at 30-second intervals."
+        },
+        {
+          "title": "AstroBackyard (total time, author reply)",
+          "url": "https://astrobackyard.com/smartphone-astrophotography/",
+          "quote": "I'd try staying under 10 minutes of total exposure time"
+        }
+      ],
+      "why": {
+        "en": "Star trails come from many shots stacked so the stars draw lines. The phone takes many frames and keeps the brightest pixels of each. Keep it very still; this takes a few minutes.",
+        "th": "เส้นแสงดาวเกิดจากการนำภาพหลายใบมาซ้อนกันให้ดาวลากเป็นเส้น มือถือถ่ายหลายเฟรมแล้วเก็บพิกเซลที่สว่างที่สุดของแต่ละเฟรม ต้องวางนิ่งมากและใช้เวลาไม่กี่นาที"
+      },
+      "appChoices": [
+        "Each frame uses the longest shutter the phone allows at the highest ISO; the frames are combined by keeping the brightest pixels (a 'lighten' stack), the method the source describes with StarStaX.",
+        "90 frames (about 2-3 minutes) and a 10-minute cap are our choice within the source's under-10-minutes advice; the source's 30 s frames are not possible on a phone.",
+        "Tap the shutter again to stop; an unfinished stack is not saved."
+      ]
+    }
+  }
+}

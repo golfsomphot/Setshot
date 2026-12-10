@@ -4,6 +4,7 @@
 library video_enhancer_native;
 
 export 'native_player.dart';
+export 'scene_camera_view.dart';
 
 import 'package:flutter/services.dart';
 
@@ -27,6 +28,21 @@ class VideoEnhancerNative {
   /// [destinationDir]. Returns `null` when the user cancels.
   Future<String?> pickVideo(String destinationDir) =>
       _methods.invokeMethod<String>('pickVideo', {'destinationDir': destinationDir});
+
+  /// Apple Intelligence on this phone: `{available: bool, reason: String}`.
+  Future<Map<String, Object?>> appleModelStatus() => _invokeMap('appleModelStatus', {});
+
+  /// Asks Apple's on-device model; throws a [PlatformException] (APPLE_MODEL_FAILED) if it cannot answer.
+  Future<String?> appleModelRespond(String instructions, String prompt) =>
+      _methods.invokeMethod<String>('appleModelRespond', {'instructions': instructions, 'prompt': prompt});
+
+  /// Keychain (iOS): secrets such as the AI key stay on this device. Not available elsewhere.
+  Future<String?> secureRead(String key) => _methods.invokeMethod<String>('secureRead', {'key': key});
+
+  Future<bool> secureWrite(String key, String value) async =>
+      await _methods.invokeMethod<bool>('secureWrite', {'key': key, 'value': value}) ?? false;
+
+  Future<void> secureDelete(String key) => _methods.invokeMethod<void>('secureDelete', {'key': key});
 
   Future<Map<String, Object?>> inspect(String path) => _invokeMap('inspect', {'path': path});
 

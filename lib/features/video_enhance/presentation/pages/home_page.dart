@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:video_enhancer_native/video_enhancer_native.dart';
 
 import '../../../../app/theme.dart';
 import '../../../../core/utils/format.dart';
@@ -9,8 +10,8 @@ import '../../application/providers.dart';
 import '../../application/session_controller.dart';
 import 'settings_page.dart';
 
-/// Light, CapCut-style home with a bottom navigation bar:
-/// Edit (hero, two big cards, tools grid) · Library · Me.
+/// Home. On iPhone it is a pager that opens on the live camera (centre) with
+/// Library on the left and Create on the right; other platforms keep the tabs.
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
 
@@ -19,7 +20,136 @@ class HomePage extends ConsumerStatefulWidget {
 }
 
 class _HomePageState extends ConsumerState<HomePage> {
+  static const _cameraPage = 1;
+
   int _tab = 0;
+  int _page = _cameraPage;
+  bool _cameraActive = true;
+  final _pageController = PageController(initialPage: _cameraPage);
+  final _camera = SceneCameraController();
+
+  @override
+  void initState() {
+    super.initState();
+    _camera.onAdvise = _advise;
+    _camera.onEnhance = _enhanceShot;
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    _camera.dispose();
+    super.dispose();
+  }
+
+  void _onPageChanged(int page) => setState(() => _page = page);
+
+  /// Starts or stops the camera only when a swipe or animation has settled, so it neither
+  /// freezes mid-swipe nor spins up while passing through on the way to another page.
+  void _syncCamera() {
+    final settled = (_pageController.page ?? _page.toDouble()).round();
+    final wanted = settled == _cameraPage;
+    if (wanted == _cameraActive) return;
+    _cameraActive = wanted;
+    _camera.setActive(wanted);
+  }
+
+  void _goToPage(int page) {
+    _pageController.animateToPage(page,
+        duration: AppMotion.of(context, AppMotion.normal), curve: Curves.easeOut);
+  }
+
+  Future<void> _openSettings() async {
+    ref.invalidate(sessionStorageBytesProvider);
+    _cameraActive = false;
+    await _camera.setActive(false);
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsPage()));
+    if (!mounted) return;
+    _syncCamera();
+  }
+
+  /// A clip was just recorded and the user chose to enhance it: open it in the editor.
+  void _enhanceShot(String kind, String path) {
+    if (kind != 'video' || path.isEmpty) return;
+    ref.read(sessionControllerProvider.notifier).importFile(path);
+  }
+
+  Future<Map<String, Object?>?> _advise(String text, Map<String, Object?> capabilities) async {
+    final advice = await ref.read(cameraAdvisorProvider).advise(text, capabilities);
+    return advice?.settings;
+  }
+
+  void _showCameraIphoneOnly() {
+    final l = AppLocalizations.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.sceneCameraIphoneOnly)));
+  }
+
+  /// Language for on-device speech recognition, from the app language.
+  String _speechLocale() {
+    final locale = Localizations.localeOf(context);
+    return locale.languageCode == 'th' ? 'th-TH' : (locale.languageCode == 'en' ? 'en-US' : locale.toLanguageTag());
+  }
+
+  Map<String, String> _cameraLabels(AppLocalizations l) => {
+        'shutter': l.sceneShutter,
+        'format': l.sceneFormat,
+        'standard': l.sceneStandard,
+        'raw': l.sceneRaw,
+        'proRaw': l.sceneProRaw,
+        'automatic': l.sceneAutomatic,
+        'concert': l.sceneConcert,
+        'nightSky': l.sceneNightSky,
+        'wide': l.sceneWide,
+        'ultraWide': l.sceneUltraWide,
+        'telephoto': l.sceneTelephoto,
+        'tripod': l.sceneTripod,
+        'saved': l.sceneSaved,
+        'permissionDenied': l.scenePermissionDenied,
+        'saveFailed': l.sceneSaveFailed,
+        'cameraFailed': l.sceneCameraFailed,
+        'modeUnavailable': l.sceneModeUnavailable,
+        'wbLocked': l.sceneWhiteBalanceLocked,
+        'wbAuto': l.sceneWhiteBalanceAuto,
+        'openSettings': l.sceneOpenSettings,
+        'video': l.sceneVideo,
+        'photo': l.scenePhoto,
+        'record': l.sceneRecord,
+        'stopRecording': l.sceneStopRecording,
+        'flip': l.sceneFlip,
+        'micDenied': l.sceneMicDenied,
+        'moon': l.sceneMoon,
+        'sunset': l.sceneSunset,
+        'fireworks': l.sceneFireworks,
+        'sports': l.sceneSports,
+        'custom': l.sceneCustom,
+        'flash': l.sceneFlash,
+        'highRes': l.sceneHighRes,
+        'scene': l.sceneMenuTitle,
+        'aiMode': 'AI',
+        'lang': Localizations.localeOf(context).languageCode,
+        'enhanceShot': l.cameraEnhanceShot,
+        'suggestTap': l.cameraSuggestTap,
+        'starTrails': l.sceneStarTrails,
+        'sceneSources': l.sceneSources,
+        'sourcesAppChoices': l.sourcesAppChoices,
+        'stackCancelled': l.stackCancelled,
+        'aiModeA11y': l.cameraAsk,
+        'aiHint': l.cameraAskHint,
+        'aiNoMatch': l.cameraAskNoMatch,
+        'aiDone': l.cameraAskDone,
+        'mic': l.cameraMic,
+        'send': l.cameraSend,
+        'listening': l.cameraListening,
+        'voiceUnsupported': l.cameraVoiceUnsupported,
+        'voiceVideo': l.cameraVoiceVideo,
+        'voiceDenied': l.cameraVoiceDenied,
+        'voiceFailed': l.cameraVoiceFailed,
+        'commandDone': l.cameraCommandDone,
+        'commandNotNow': l.cameraCommandNotNow,
+        'speechLocale': _speechLocale(),
+        'ok': l.ok,
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -36,34 +166,48 @@ class _HomePageState extends ConsumerState<HomePage> {
         context: context,
         builder: (context) => AlertDialog(
           content: Text(message),
-          actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(l.ok))],
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context), child: Text(l.ok))
+          ],
         ),
       );
     });
 
     final busy = session.isBusyImporting;
+    final overlay = busy
+        ? _ImportOverlay(
+            message: session.phase == SessionPhase.analyzing
+                ? l.analyzingVideo
+                : l.preparingVideo,
+            onCancel: controller.cancelImport,
+          )
+        : null;
+
+    if (Theme.of(context).platform == TargetPlatform.iOS) {
+      return _buildPager(l, busy: busy, overlay: overlay, onImport: controller.pickAndImport);
+    }
+
     final pages = [
-      _EditTab(onImport: busy ? null : controller.pickAndImport),
+      _EditTab(
+          onImport: busy ? null : controller.pickAndImport,
+          onCamera: busy ? null : _showCameraIphoneOnly),
       const _LibraryTab(),
       const SettingsPage(embedded: true),
     ];
 
-    // Edit tab starts with the dark hero → light status bar; Library/Me are white.
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: _tab == 0 ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      value: SystemUiOverlayStyle.light,
       child: Scaffold(
         body: Stack(
           children: [
             IndexedStack(index: _tab, children: pages),
-            if (busy)
-              _ImportOverlay(
-                message: session.phase == SessionPhase.analyzing ? l.analyzingVideo : l.preparingVideo,
-                onCancel: controller.cancelImport,
-              ),
+            if (overlay != null) overlay,
           ],
         ),
         bottomNavigationBar: DecoratedBox(
-          decoration: const BoxDecoration(border: Border(top: BorderSide(color: LightColors.divider))),
+          decoration: const BoxDecoration(
+              border: Border(top: BorderSide(color: AppColors.divider))),
           child: NavigationBar(
             selectedIndex: _tab,
             onDestinationSelected: busy
@@ -78,9 +222,164 @@ class _HomePageState extends ConsumerState<HomePage> {
                   selectedIcon: const Icon(Icons.content_cut),
                   label: l.navEdit),
               NavigationDestination(
-                  icon: const Icon(Icons.folder_outlined), selectedIcon: const Icon(Icons.folder), label: l.navLibrary),
+                  icon: const Icon(Icons.folder_outlined),
+                  selectedIcon: const Icon(Icons.folder),
+                  label: l.navLibrary),
               NavigationDestination(
-                  icon: const Icon(Icons.person_outline), selectedIcon: const Icon(Icons.person), label: l.navMe),
+                  icon: const Icon(Icons.person_outline),
+                  selectedIcon: const Icon(Icons.person),
+                  label: l.navMe),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPager(AppLocalizations l,
+      {required bool busy, required Widget? overlay, required VoidCallback onImport}) {
+    // Leave room under the page switcher for the Flutter pages.
+    const switcherSpace = EdgeInsets.only(top: 64);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        body: Stack(
+          children: [
+            NotificationListener<ScrollEndNotification>(
+              onNotification: (n) {
+                if (n.depth == 0) _syncCamera();
+                return false;
+              },
+              child: PageView(
+                controller: _pageController,
+                onPageChanged: _onPageChanged,
+                physics: busy ? const NeverScrollableScrollPhysics() : null,
+                children: [
+                  const Padding(padding: switcherSpace, child: _LibraryTab()),
+                  _CameraPage(controller: _camera, labels: _cameraLabels(l)),
+                  Padding(
+                      padding: switcherSpace,
+                      child: _EditTab(onImport: busy ? null : onImport, onCamera: null)),
+                ],
+              ),
+            ),
+            _PageSwitcher(
+              page: _page,
+              labels: [l.navLibrary, l.navCamera, l.navEdit],
+              settingsLabel: l.settings,
+              onSelect: busy ? null : _goToPage,
+              onSettings: busy ? null : _openSettings,
+            ),
+            if (overlay != null) overlay,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The camera page. Kept alive so swiping away only pauses the session.
+class _CameraPage extends ConsumerStatefulWidget {
+  const _CameraPage({required this.controller, required this.labels});
+  final SceneCameraController controller;
+  final Map<String, String> labels;
+
+  @override
+  ConsumerState<_CameraPage> createState() => _CameraPageState();
+}
+
+class _CameraPageState extends ConsumerState<_CameraPage> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    if (!ref.watch(useNativeCameraProvider)) {
+      return const ColoredBox(key: Key('sceneCameraPage'), color: Colors.black);
+    }
+    return ColoredBox(
+      key: const Key('sceneCameraPage'),
+      color: Colors.black,
+      child: SceneCameraView(controller: widget.controller, labels: widget.labels),
+    );
+  }
+}
+
+/// Library · Camera · Create labels on top of the pager, plus the settings button.
+class _PageSwitcher extends StatelessWidget {
+  const _PageSwitcher(
+      {required this.page,
+      required this.labels,
+      required this.settingsLabel,
+      required this.onSelect,
+      required this.onSettings});
+  final int page;
+  final List<String> labels;
+  final String settingsLabel;
+  final ValueChanged<int>? onSelect;
+  final VoidCallback? onSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: SafeArea(
+        bottom: false,
+        child: SizedBox(
+          height: 64,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: AppColors.bg.withOpacity(0.7),
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < labels.length; i++)
+                      Semantics(
+                        button: true,
+                        selected: i == page,
+                        label: labels[i],
+                        excludeSemantics: true,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(24),
+                          onTap: onSelect == null ? null : () => onSelect!(i),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+                              child: Center(
+                                child: Text(labels[i],
+                                    style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: i == page ? FontWeight.w700 : FontWeight.w500,
+                                        color: i == page ? AppColors.primary : AppColors.textSecondary)),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Positioned(
+                right: AppSpace.lg,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(color: AppColors.bg.withOpacity(0.7), shape: BoxShape.circle),
+                  child: IconButton(
+                    key: const Key('settingsButton'),
+                    tooltip: settingsLabel,
+                    icon: const Icon(Icons.settings_outlined),
+                    onPressed: onSettings,
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -90,71 +389,63 @@ class _HomePageState extends ConsumerState<HomePage> {
 }
 
 class _EditTab extends StatelessWidget {
-  const _EditTab({required this.onImport});
+  const _EditTab({required this.onImport, required this.onCamera});
   final VoidCallback? onImport;
+  final VoidCallback? onCamera;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final tools = <(_Tool, bool)>[
-      (_Tool(Icons.auto_fix_high, l.toolAutoEnhance), true),
-      (_Tool(Icons.content_cut, l.toolTrim), false),
-      (_Tool(Icons.speed, l.toolSpeed), false),
-      (_Tool(Icons.filter_vintage_outlined, l.toolFilters), false),
-      (_Tool(Icons.crop, l.toolCrop), false),
-      (_Tool(Icons.text_fields, l.toolText), false),
-      (_Tool(Icons.closed_caption_outlined, l.toolCaptions), false),
-      (_Tool(Icons.person_remove_outlined, l.toolRemoveBg), false),
-      (_Tool(Icons.music_note_outlined, l.toolAudio), false),
+    final tools = <(_Tool, bool, VoidCallback?)>[
+      (_Tool(Icons.auto_fix_high, l.toolAutoEnhance), true, onImport),
+      (_Tool(Icons.content_cut, l.toolTrim), false, null),
+      (_Tool(Icons.speed, l.toolSpeed), false, null),
+      (_Tool(Icons.filter_vintage_outlined, l.toolFilters), false, null),
+      (_Tool(Icons.crop, l.toolCrop), false, null),
+      (_Tool(Icons.text_fields, l.toolText), false, null),
+      (_Tool(Icons.closed_caption_outlined, l.toolCaptions), false, null),
+      (_Tool(Icons.person_remove_outlined, l.toolRemoveBg), false, null),
+      (_Tool(Icons.music_note_outlined, l.toolAudio), false, null),
     ];
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(child: _Hero(l: l)),
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, 0),
-          sliver: SliverToBoxAdapter(
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: _BigCard(
-                      key: const Key('selectVideoButton'),
-                      icon: Icons.add,
-                      label: l.newVideo,
-                      onTap: onImport,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpace.md),
-                  Expanded(
-                    flex: 2,
-                    child: _BigCard(
-                      key: const Key('enhanceCard'),
-                      icon: Icons.auto_fix_high,
-                      label: l.enhanceVideo,
-                      onTap: onImport,
-                    ),
-                  ),
-                ],
-              ),
+    final onCamera = this.onCamera;
+    final videoCard = _ActionCard(
+      key: const Key('selectVideoButton'),
+      icon: Icons.add,
+      label: l.newVideo,
+      onTap: onImport,
+      primary: true,
+    );
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(
+            AppSpace.lg, AppSpace.lg, AppSpace.lg, AppSpace.xl),
+        children: [
+          _Header(l: l),
+          const SizedBox(height: AppSpace.xl),
+          videoCard,
+          if (onCamera != null) ...[
+            const SizedBox(height: AppSpace.md),
+            _ActionCard(
+              key: const Key('sceneCameraButton'),
+              icon: Icons.camera_alt_outlined,
+              label: l.sceneCamera,
+              onTap: onCamera,
             ),
+          ],
+          const SizedBox(height: AppSpace.xl),
+          Text(l.toolSectionTitle,
+              style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: AppSpace.md),
+          Wrap(
+            spacing: AppSpace.sm,
+            runSpacing: AppSpace.sm,
+            children: [
+              for (final t in tools)
+                _ToolChip(tool: t.$1, enabled: t.$2, onTap: t.$3),
+            ],
           ),
-        ),
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(AppSpace.sm, AppSpace.xl, AppSpace.sm, AppSpace.xl),
-          sliver: SliverGrid(
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 160,
-              mainAxisExtent: 96,
-            ),
-            delegate: SliverChildBuilderDelegate(
-              (context, i) => _ToolTile(tool: tools[i].$1, enabled: tools[i].$2, onTap: onImport),
-              childCount: tools.length,
-            ),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -165,88 +456,92 @@ class _Tool {
   final String label;
 }
 
-/// Top banner: our own monochrome artwork (no third-party branding).
-class _Hero extends StatelessWidget {
-  const _Hero({required this.l});
+class _Header extends StatelessWidget {
+  const _Header({required this.l});
   final AppLocalizations l;
 
   @override
   Widget build(BuildContext context) {
-    final top = MediaQuery.paddingOf(context).top;
-    // Keep the main actions above the fold on short screens (e.g. iPhone SE).
-    final compact = MediaQuery.sizeOf(context).height < 720;
-    return Container(
-      padding:
-          EdgeInsets.fromLTRB(AppSpace.lg + 4, top + AppSpace.lg, AppSpace.lg, compact ? AppSpace.md : AppSpace.xl),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF000000), Color(0xFF2A2A2A), Color(0xFFFFFFFF)],
-          stops: [0, 0.7, 1],
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.play_arrow_rounded,
+                color: AppColors.primary, size: 28),
+            const SizedBox(width: AppSpace.sm),
+            Text(l.appTitle, style: theme.textTheme.titleLarge),
+          ],
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.play_circle_outline, color: Colors.white, size: 28),
-              const SizedBox(width: AppSpace.sm),
-              Text(l.appTitle, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
-              const Spacer(),
-            ],
-          ),
-          SizedBox(height: compact ? AppSpace.lg : 56),
-          Text(l.heroTitle,
-              style: TextStyle(
-                  color: Colors.white, fontSize: compact ? 20 : 26, fontWeight: FontWeight.w700, height: 1.2)),
-          const SizedBox(height: AppSpace.sm),
-          Text(l.heroBody, style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 14)),
-          if (!compact) const SizedBox(height: AppSpace.lg),
-        ],
-      ),
+        const SizedBox(height: AppSpace.xl),
+        Text(l.heroTitle,
+            style: theme.textTheme.headlineMedium?.copyWith(fontSize: 28)),
+        const SizedBox(height: AppSpace.sm),
+        Text(l.heroBody,
+            style: theme.textTheme.bodyMedium
+                ?.copyWith(color: AppColors.textSecondary)),
+      ],
     );
   }
 }
 
-class _BigCard extends StatelessWidget {
-  const _BigCard({super.key, required this.icon, required this.label, required this.onTap});
+/// Full-width action: one tap target per task, the main one in the accent colour.
+class _ActionCard extends StatelessWidget {
+  const _ActionCard(
+      {super.key,
+      required this.icon,
+      required this.label,
+      required this.onTap,
+      this.primary = false});
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
+  final bool primary;
 
   @override
   Widget build(BuildContext context) {
+    final foreground = primary ? AppColors.onPrimary : AppColors.textPrimary;
+    final badge = primary ? AppColors.onPrimary : AppColors.surface;
+    const badgeIcon = AppColors.primary;
     return Semantics(
       button: true,
       label: label,
       excludeSemantics: true,
       child: Material(
-        color: LightColors.surface,
+        color: primary ? AppColors.primary : AppColors.surfaceRaised,
         borderRadius: BorderRadius.circular(AppRadius.card),
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadius.card),
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpace.xl, horizontal: AppSpace.md),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(10)),
-                  child: Icon(icon, color: Colors.white, size: 26),
-                ),
-                const SizedBox(height: AppSpace.md),
-                Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 17),
-                ),
-              ],
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 88),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                  vertical: AppSpace.md, horizontal: AppSpace.lg),
+              child: Row(
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(color: badge, shape: BoxShape.circle),
+                    child: Icon(icon, color: badgeIcon, size: 28),
+                  ),
+                  const SizedBox(width: AppSpace.lg),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          color: foreground,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: foreground),
+                ],
+              ),
             ),
           ),
         ),
@@ -255,8 +550,9 @@ class _BigCard extends StatelessWidget {
   }
 }
 
-class _ToolTile extends StatelessWidget {
-  const _ToolTile({required this.tool, required this.enabled, required this.onTap});
+class _ToolChip extends StatelessWidget {
+  const _ToolChip(
+      {required this.tool, required this.enabled, required this.onTap});
   final _Tool tool;
   final bool enabled;
   final VoidCallback? onTap;
@@ -264,50 +560,49 @@ class _ToolTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final color = enabled ? LightColors.textPrimary : LightColors.disabled;
-    return InkWell(
-      borderRadius: BorderRadius.circular(AppRadius.button),
-      onTap: enabled
-          ? onTap
-          : () => ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(SnackBar(content: Text(l.comingSoonMessage))),
-      child: Semantics(
-        button: true,
-        enabled: enabled,
-        label: enabled ? tool.label : '${tool.label} (${l.comingSoon})',
-        excludeSemantics: true,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Icon(tool.icon, size: 30, color: color),
-                if (!enabled)
-                  Positioned(
-                    right: -26,
-                    top: -8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                      decoration: BoxDecoration(
-                        color: LightColors.surfaceRaised,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(l.comingSoon, style: const TextStyle(fontSize: 9, color: LightColors.textSecondary)),
-                    ),
+    final color = enabled ? AppColors.primary : AppColors.disabled;
+    final labelColor = enabled ? AppColors.textPrimary : AppColors.disabled;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: enabled ? tool.label : '${tool.label} (${l.comingSoon})',
+      excludeSemantics: true,
+      child: Material(
+        color: Colors.transparent,
+        shape: StadiumBorder(
+            side: BorderSide(color: enabled ? AppColors.primary : AppColors.divider)),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: enabled
+              ? onTap
+              : () => ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(SnackBar(content: Text(l.comingSoonMessage))),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(tool.icon, size: 20, color: color),
+                  const SizedBox(width: AppSpace.sm),
+                  Flexible(
+                    child: Text(tool.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 14, color: labelColor)),
                   ),
-              ],
+                  if (!enabled) ...[
+                    const SizedBox(width: AppSpace.sm),
+                    Text(l.comingSoon,
+                        style: const TextStyle(
+                            fontSize: 11, color: AppColors.textSecondary)),
+                  ],
+                ],
+              ),
             ),
-            const SizedBox(height: AppSpace.sm),
-            Text(
-              tool.label,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 14, color: color),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -326,7 +621,8 @@ class _LibraryTab extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(AppSpace.lg, AppSpace.lg, AppSpace.lg, 0),
+            padding: const EdgeInsets.fromLTRB(
+                AppSpace.lg, AppSpace.lg, AppSpace.lg, 0),
             child: Text(l.navLibrary, style: theme.textTheme.headlineMedium),
           ),
           Expanded(
@@ -336,11 +632,15 @@ class _LibraryTab extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.video_library_outlined, size: 56, color: LightColors.disabled),
+                    const Icon(Icons.video_library_outlined,
+                        size: 56, color: AppColors.disabled),
                     const SizedBox(height: AppSpace.lg),
-                    Text(l.libraryEmptyTitle, style: theme.textTheme.titleMedium),
+                    Text(l.libraryEmptyTitle,
+                        style: theme.textTheme.titleMedium),
                     const SizedBox(height: AppSpace.sm),
-                    Text(l.libraryEmptyBody, textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+                    Text(l.libraryEmptyBody,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall),
                   ],
                 ),
               ),
@@ -362,12 +662,12 @@ class _ImportOverlay extends StatelessWidget {
     final l = AppLocalizations.of(context);
     return Positioned.fill(
       child: ColoredBox(
-        color: const Color(0xE6FFFFFF),
+        color: AppColors.bg.withOpacity(0.9),
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const CircularProgressIndicator(color: Colors.black),
+              const CircularProgressIndicator(),
               const SizedBox(height: AppSpace.lg),
               Text(message, key: const Key('importProgressMessage')),
               const SizedBox(height: AppSpace.lg),

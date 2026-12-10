@@ -205,6 +205,68 @@ struct Harness {
         try? FileManager.default.removeItem(at: workDir)
         try! FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
         ExportEngine.shared.eventSink = { collector.add($0) }
+        print("== Exposure math (camera scenes)")
+        let moon = ExposureReference(aperture: 11, seconds: 1.0 / 100, iso: 100)
+        let moonShutter = moon.shutterSeconds(forISO: 100, lensAperture: 2.8)
+        check(abs(1 / moonShutter - 1543) < 5, "moon at f/2.8, ISO 100 → 1/\(Int(1 / moonShutter)) (expect ~1/1543)")
+        check(abs(moon.shutterSeconds(forISO: 100, lensAperture: 11) - 0.01) < 1e-9, "same aperture and ISO → reference shutter")
+        let fireworks = ExposureReference(aperture: 8, seconds: 4, iso: 100)
+        let fireworksPhoto = fireworks.shutterSeconds(forISO: 50, lensAperture: 1.78)
+        check(abs(fireworksPhoto - 0.396) < 0.01, "fireworks photo at f/1.78, ISO 50 → \(String(format: "%.3f", fireworksPhoto)) s (expect ~0.396)")
+        let fireworksVideoISO = fireworks.isoValue(forShutter: 1.0 / 30, lensAperture: 1.78)
+        check(abs(fireworksVideoISO - 594) < 6, "fireworks video 1/30 s at f/1.78 → ISO \(Int(fireworksVideoISO)) (expect ~594)")
+        let back = fireworks.isoValue(forShutter: fireworksPhoto, lensAperture: 1.78)
+        check(abs(back - 50) < 1e-6, "ISO and shutter solve each other (round trip)")
+        check(moon.shutterSeconds(forISO: 200, lensAperture: 2.8) < moonShutter, "doubling ISO halves the shutter")
+
+        print("== Scene guides (scene_guides.json)")
+        let guideFile = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources/scene_guides.json")
+        let guides = SceneGuides.parse((try? Data(contentsOf: guideFile)) ?? Data())
+        check(!guides.isEmpty, "guide file parses (\(guides.count) scenes)")
+        for (name, guide) in guides.sorted(by: { $0.key < $1.key }) where guide.enabled {
+            check(!guide.sources.isEmpty, "\(name): has at least one source")
+            check(guide.sources.allSatisfy { $0.url.hasPrefix("https://") && !$0.quote.isEmpty && !$0.title.isEmpty },
+                  "\(name): every source has https url, title and quote")
+            for video in [false, true] {
+                let s = guide.settings(video: video)
+                let finite = [s.shutter, s.kelvin, s.zoom, s.reference?.aperture, s.reference?.seconds, s.reference?.iso]
+                    .compactMap { $0 }.allSatisfy { $0.isFinite && $0 > 0 }
+                check(finite && (s.shutter ?? 1) <= 30 && (s.kelvin ?? 5000) >= 2000 && (s.kelvin ?? 5000) <= 12000,
+                      "\(name) \(video ? "video" : "photo"): numbers are positive, finite and in range")
+            }
+        }
+        check(guides["sports"]?.enabled == false, "sports stays hidden while it has no verified source")
+        let stars = guides["nightSky"]?.settings(video: false)
+        check(stars?.stack != nil && stars?.reference?.aperture == 2 && stars?.reference?.seconds == 15, "night sky photo is a stack of F/2, 15 s reference")
+        if let stars, let reference = stars.reference, let stack = stars.stack {
+            let total = reference.shutterSeconds(forISO: 1600, lensAperture: 1.78)
+            check(abs(total - 11.88) < 0.05, "stars at f/1.78 need \(String(format: "%.1f", total)) s total (expect ~11.9)")
+            check(Int((min(total, stack.maxTotalSeconds) / 1.0).rounded(.up)) == 12, "1 s frames → 12 frames")
+            check(total <= stack.maxTotalSeconds, "total stays under the 500-rule cap (\(Int(stack.maxTotalSeconds)) s)")
+        }
+        let moonSettings = guides["moon"]?.settings(video: false)
+        check(moonSettings?.reference?.aperture == 11 && moonSettings?.reference?.seconds == 0.01, "moon uses the Looney 11 reference (f/11, 1/100 s at ISO 100)")
+        let concert = guides["concert"]?.settings(video: false)
+        check(concert?.shutter == 0.005 && concert?.lockWhiteBalance == false, "concert: 1/200 s, white balance left automatic")
+        check(guides["fireworks"]?.settings(video: false).isoExtreme == "min", "fireworks photo uses the lowest ISO")
+
+        print("== Scene suggestion (offline rules)")
+        let dark = FrameLuma(mean: 0.02, brightFraction: 0.0, maximum: 0.4)
+        check(SceneSuggestion.suggest(dark, elevationDegrees: 60) == "nightSky", "dark sky, phone pointing up → stars")
+        check(SceneSuggestion.suggest(dark, elevationDegrees: 5) == nil, "dark but pointing level → nothing")
+        check(SceneSuggestion.suggest(FrameLuma(mean: 0.5, brightFraction: 0.1, maximum: 1), elevationDegrees: 60) == nil, "bright scene → nothing")
+        check(SceneSuggestion.suggest(FrameLuma(mean: 0.08, brightFraction: 0.02, maximum: 0.99), elevationDegrees: 60) == "moon", "dark sky with one bright disc → moon")
+        check(SceneSuggestion.suggest(FrameLuma(mean: 0.08, brightFraction: 0.02, maximum: 0.99), elevationDegrees: 10) == nil, "moon rule needs the phone pointing up")
+        check(abs(SceneSuggestion.elevationDegrees(gravityZ: 0)) < 1e-9, "gravity z = 0 → level")
+        check(abs(SceneSuggestion.elevationDegrees(gravityZ: 1) - 90) < 1e-9, "gravity z = 1 → pointing at the sky")
+        check(abs(SceneSuggestion.elevationDegrees(gravityZ: 0.5) - 30) < 1e-9, "gravity z = 0.5 → 30 degrees")
+        let trails = guides["starTrails"]?.settings(video: false)
+        check(trails?.stack?.blend == "lighten" && (trails?.stack?.maxFrames ?? 0) >= 30, "star trails: a lighten stack of many frames")
+        check(trails?.isoExtreme == "max", "star trails: highest ISO per frame")
+        check(guides["starTrails"]?.settings(video: true).stack == nil, "star trails: no stack in video")
+        check(guides.filter { $0.value.enabled }.allSatisfy { $0.value.why["en"] != nil && $0.value.why["th"] != nil }, "every enabled scene explains why in English and Thai")
+
         do {
             print("== Fixtures")
             let landscape = try await makeFixture(name: "land_720p30_aac.mp4", width: 1280, height: 720, fps: 30, seconds: 3, rotate90: false, audio: .aac)

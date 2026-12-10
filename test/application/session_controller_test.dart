@@ -24,6 +24,15 @@ void main() {
   });
   tearDown(() => container.dispose());
 
+  test('a clip recorded by the camera opens in the editor without the picker', () async {
+    engine.pickError = StateError('the picker must not be used');
+    await ctl().importFile('/tmp/cliplift-last-shot.mov');
+    expect(store.imported, ['/tmp/cliplift-last-shot.mov']);
+    expect(state().phase, SessionPhase.editing);
+    expect(state().source, portrait1080);
+    expect(state().error, isNull);
+  });
+
   test('import → inspect → analyze → editing with recommended preset', () async {
     final phases = <SessionPhase>[];
     container.listen(sessionControllerProvider.select((s) => s.phase), (_, p) => phases.add(p), fireImmediately: true);

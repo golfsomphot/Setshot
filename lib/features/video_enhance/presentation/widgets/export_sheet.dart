@@ -76,6 +76,31 @@ double _positionToBitrate(double pos) {
   return math.exp(math.log(s[i]) + t * (math.log(s[i + 1]) - math.log(s[i])));
 }
 
+String destinationLabel(AppLocalizations l, ExportDestination d) => switch (d) {
+      ExportDestination.tiktok => l.destTiktok,
+      ExportDestination.instagramReels => l.destInstagramReels,
+      ExportDestination.facebookReels => l.destFacebookReels,
+      ExportDestination.youtubeShorts => l.destYoutubeShorts,
+    };
+
+bool _sameEncode(ExportSettings a, ExportSettings b) =>
+    a.copyWith(preset: () => null, cropConfirmed: false) == b.copyWith(preset: () => null, cropConfirmed: false);
+
+/// The destination whose encode the user is on, or null once they tuned it by hand.
+bool destinationActive(ExportSettings s) => _sameEncode(s, ExportDestination.verticalSettings);
+
+/// Length warning for [d], or null when the clip fits.
+String? destinationLengthWarning(AppLocalizations l, ExportDestination d, VideoMetadata source) {
+  final seconds = (source.durationMs / 1000).round();
+  final name = destinationLabel(l, d);
+  if (seconds > d.maxSeconds) return l.destTooLong(name, '${d.maxSeconds}', '$seconds');
+  if (seconds < d.minSeconds) return l.destTooShort(name, '${d.minSeconds}', '$seconds');
+  return null;
+}
+
+/// Which destination chip was tapped (the encode is shared, so settings alone can't tell).
+final exportDestinationProvider = StateProvider<ExportDestination?>((ref) => null);
+
 class ExportSheet extends ConsumerWidget {
   const ExportSheet({super.key});
 
@@ -111,6 +136,7 @@ class ExportSheet extends ConsumerWidget {
     final theme = Theme.of(context);
     final session = ref.watch(sessionControllerProvider);
     final ctl = ref.read(sessionControllerProvider.notifier);
+    final chosenDestination = ref.watch(exportDestinationProvider);
     final source = session.source!;
     final s = session.exportSettings;
     final caps = session.capabilities;
@@ -252,6 +278,45 @@ class ExportSheet extends ConsumerWidget {
                       ),
                     ),
                   ),
+                Text(l.exportDestinationTitle, style: theme.textTheme.titleMedium?.copyWith(fontSize: 18)),
+                const SizedBox(height: AppSpace.sm),
+                Wrap(
+                  key: const Key('destinationChips'),
+                  spacing: AppSpace.sm,
+                  runSpacing: AppSpace.sm,
+                  children: [
+                    for (final d in ExportDestination.values)
+                      ChoiceChip(
+                        key: Key('destination_${d.name}'),
+                        label: Text(destinationLabel(l, d)),
+                        selected: destinationActive(s) && chosenDestination == d,
+                        onSelected: (_) {
+                          ref.read(exportDestinationProvider.notifier).state = d;
+                          ctl.updateExportSettings(ExportDestination.verticalSettings.normalizedFor(source));
+                        },
+                      ),
+                    ChoiceChip(
+                      key: const Key('destination_original'),
+                      label: Text(l.destOriginal),
+                      selected: _sameEncode(s, ExportSettings.originalPreset),
+                      onSelected: (_) {
+                        ref.read(exportDestinationProvider.notifier).state = null;
+                        ctl.updateExportSettings(ExportSettings.originalPreset.normalizedFor(source));
+                      },
+                    ),
+                  ],
+                ),
+                if (destinationActive(s) && chosenDestination != null)
+                  for (final note in [
+                    destinationLengthWarning(l, chosenDestination, source),
+                    if (chosenDestination == ExportDestination.tiktok && !source.audioPresent) l.destMutedNote,
+                  ])
+                    if (note != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: AppSpace.sm),
+                        child: Text(note, key: const Key('destinationNote'), style: warning),
+                      ),
+                const SizedBox(height: AppSpace.lg),
                 // Auto enhance toggle (our own, on-device; no AI claims).
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -471,7 +536,7 @@ class _StopLabels extends StatelessWidget {
                   fontSize: 13,
                   fontWeight: i == index ? FontWeight.w600 : FontWeight.w400,
                   color:
-                      !enabled[i] ? AppColors.divider : (i == index ? AppColors.textPrimary : AppColors.textSecondary),
+                      !enabled[i] ? AppColors.disabled : (i == index ? AppColors.textPrimary : AppColors.textSecondary),
                 ),
               ),
             ),

@@ -45,7 +45,7 @@ class WorkspaceStore {
     if (await ws.root.exists()) await ws.root.delete(recursive: true);
   }
 
-  /// Current bytes used by temporary ClipLift sessions, excluding gallery saves.
+  /// Current bytes used by temporary Setshot sessions, excluding gallery saves.
   Future<int> storageBytes() async {
     final root = await _sessionsRoot();
     if (!await root.exists()) return 0;
@@ -65,21 +65,34 @@ class WorkspaceStore {
     return total;
   }
 
+  /// Copies a clip recorded elsewhere (the camera) into the session's input folder.
+  Future<String> importFile(SessionWorkspace ws, String sourcePath) async {
+    await ws.input.create(recursive: true);
+    final dot = sourcePath.lastIndexOf('.');
+    final extension = dot < 0 ? '.mov' : sourcePath.substring(dot).toLowerCase();
+    final target = '${ws.input.path}/source$extension';
+    await File(sourcePath).copy(target);
+    return target;
+  }
+
   /// Called on launch: removes previous sessions (orphan partials, previews,
   /// unsaved results). Gallery files live outside the cache and are never
   /// touched.
   Future<int> cleanupOrphans({String? keepId}) async {
     final root = await _sessionsRoot();
     if (!await root.exists()) return 0;
-    var removed = 0;
+    // List first, delete after: a session created while the deletes run must not be in the list.
+    final stale = <Directory>[];
     await for (final entity in root.list()) {
-      if (entity is Directory && !entity.path.endsWith('/$keepId')) {
-        try {
-          await entity.delete(recursive: true);
-          removed++;
-        } on FileSystemException {
-          // A file may still be in use (e.g. share sheet); retry next launch.
-        }
+      if (entity is Directory && !entity.path.endsWith('/$keepId')) stale.add(entity);
+    }
+    var removed = 0;
+    for (final dir in stale) {
+      try {
+        await dir.delete(recursive: true);
+        removed++;
+      } on FileSystemException {
+        // A file may still be in use (e.g. share sheet); retry next launch.
       }
     }
     return removed;
