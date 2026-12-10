@@ -184,7 +184,7 @@ ThemeData _build({
       actionTextColor: primary,
       behavior: SnackBarBehavior.floating,
     ),
-    dialogTheme: DialogTheme(
+    dialogTheme: DialogThemeData(
       backgroundColor: surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.card)),
     ),

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:cliplift/core/l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:video_enhancer_native/video_enhancer_native.dart';
 import 'package:video_player/video_player.dart';
@@ -694,35 +694,37 @@ class _ToolPanel extends ConsumerWidget {
         ),
     };
 
-    return Container(
+    return DecoratedBox(
       decoration: const BoxDecoration(
-        color: AppColors.surface,
         border: Border(top: BorderSide(color: AppColors.divider)),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            height: 48,
-            child: Row(
-              children: [
-                const SizedBox(width: AppSpace.lg),
-                Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
-                IconButton(
-                  key: const Key('toolDoneButton'),
-                  tooltip: l.apply,
-                  icon: const Icon(Icons.check, size: 26),
-                  onPressed: onDone,
-                ),
-              ],
+      child: Material(
+        color: AppColors.surface,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: 48,
+              child: Row(
+                children: [
+                  const SizedBox(width: AppSpace.lg),
+                  Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
+                  IconButton(
+                    key: const Key('toolDoneButton'),
+                    tooltip: l.apply,
+                    icon: const Icon(Icons.check, size: 26),
+                    onPressed: onDone,
+                  ),
+                ],
+              ),
             ),
-          ),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: maxHeight),
-            child: SingleChildScrollView(child: body),
-          ),
-          const SizedBox(height: AppSpace.sm),
-        ],
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxHeight),
+              child: SingleChildScrollView(child: body),
+            ),
+            const SizedBox(height: AppSpace.sm),
+          ],
+        ),
       ),
     );
   }

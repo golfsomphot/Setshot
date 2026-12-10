@@ -80,7 +80,12 @@ public class VideoEnhancerNativePlugin: NSObject, FlutterPlugin, FlutterStreamHa
         case "appleModelStatus":
             result(AppleModel.status())
         case "appleModelRespond":
-            AppleModel.respond(instructions: args["instructions"] as? String ?? "", prompt: args["prompt"] as? String ?? "") { text, error in
+            let imageBase64 = args["imageBase64"] as? String
+            let imageData = imageBase64.flatMap { Data(base64Encoded: $0) }
+            if imageBase64 != nil && imageData == nil {
+                return result(FlutterError(code: "INVALID_IMAGE", message: "Could not read preview image", details: nil))
+            }
+            AppleModel.respond(instructions: args["instructions"] as? String ?? "", prompt: args["prompt"] as? String ?? "", imageData: imageData) { text, error in
                 DispatchQueue.main.async {
                     if let text { result(text) } else { result(FlutterError(code: "APPLE_MODEL_FAILED", message: error, details: nil)) }
                 }

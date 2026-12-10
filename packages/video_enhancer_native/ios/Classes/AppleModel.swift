@@ -1,15 +1,16 @@
 import Foundation
+import UIKit
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
 
 /// Apple's on-device language model (Apple Intelligence): no key, no account, nothing leaves the phone.
-/// Only exists on iOS 26 or later on supported devices; everywhere else it reports "unavailable".
+/// Image input requires iOS 27 or later on a supported device.
 enum AppleModel {
     /// ["available": Bool, "reason": String]
     static func status() -> [String: Any] {
         #if canImport(FoundationModels)
-        if #available(iOS 26.0, *) {
+        if #available(iOS 27.0, *) {
             switch SystemLanguageModel.default.availability {
             case .available:
                 return ["available": true, "reason": "available"]
@@ -24,14 +25,26 @@ enum AppleModel {
     }
 
     /// One question, one answer (a new session each time). `completion(text, error)`.
-    static func respond(instructions: String, prompt: String, completion: @escaping (String?, String?) -> Void) {
+    static func respond(instructions: String, prompt: String, imageData: Data? = nil, completion: @escaping (String?, String?) -> Void) {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {
             Task {
                 do {
                     let session = LanguageModelSession(instructions: instructions)
-                    let response = try await session.respond(to: prompt)
-                    completion(response.content, nil)
+                    if let imageData {
+                        guard #available(iOS 27.0, *), let image = UIImage(data: imageData) else {
+                            completion(nil, "visionUnavailable")
+                            return
+                        }
+                        let response = try await session.respond {
+                            prompt
+                            Attachment(image)
+                        }
+                        completion(response.content, nil)
+                    } else {
+                        let response = try await session.respond(to: prompt)
+                        completion(response.content, nil)
+                    }
                 } catch {
                     completion(nil, "\(type(of: error))")
                 }

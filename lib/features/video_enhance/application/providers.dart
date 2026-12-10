@@ -11,7 +11,7 @@ import '../data/workspace_store.dart';
 import 'ai_settings.dart';
 import 'apple_camera_advisor.dart';
 import 'camera_advisor.dart';
-import 'openai_camera_advisor.dart';
+import 'gemini_camera_advisor.dart';
 import 'preset_analyzer.dart';
 
 /// App-level configuration (spec §1: 180 s MVP cap, configurable).
@@ -72,14 +72,12 @@ final playerFactoryProvider = Provider<PlayerFactory>((ref) => (path) => VideoPl
 /// colour, enhanced while playing). Tests and Android use video_player.
 final useNativePreviewProvider = Provider<bool>((ref) => Platform.isIOS);
 
-/// Turns "I want to shoot stars" into camera settings: the user's AI model when set up, otherwise offline rules.
+/// The camera asks the on-device Apple model to choose settings from one preview frame.
 final cameraAdvisorProvider = Provider<CameraAdvisor>((ref) {
-  final settings = ref.watch(aiSettingsProvider).valueOrNull ?? AiSettings.off;
-  final CameraAdvisor? ai = !settings.ready
-      ? null
-      : (settings.usesApple ? AppleCameraAdvisor(settings) : OpenAiCameraAdvisor(settings));
-  return AiFirstCameraAdvisor(rules: const RuleCameraAdvisor(), ai: ai);
+  return AppleCameraAdvisor(const AiSettings(enabled: true));
 });
+
+final geminiCameraAdvisorProvider = Provider<CameraAdvisor>((ref) => GeminiCameraAdvisor());
 
 /// iOS shows the live scene camera as a page; tests show a placeholder instead.
 final useNativeCameraProvider = Provider<bool>((ref) => Platform.isIOS);

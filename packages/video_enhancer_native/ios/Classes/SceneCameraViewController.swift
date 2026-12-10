@@ -1,15 +1,18 @@
 import AVFoundation
 import CoreImage
-import CoreMotion
 import Photos
 import UIKit
 
 private enum SceneCameraMode: String, CaseIterable {
-    case automatic, concert, nightSky, starTrails, moon, sunset, fireworks, sports
+    case automatic
 }
 
 private enum CaptureKind: String {
     case video, photo
+}
+
+private enum CameraAIProvider: String {
+    case apple, gemini
 }
 
 private enum ScenePhotoFormat: String {
@@ -20,8 +23,7 @@ private enum FlashChoice: String {
     case off, auto, on
 }
 
-/// Scene presets and where their numbers come from, read once from scene_guides.json.
-/// If the file cannot be read only the automatic scene is offered.
+/// The automatic scene is the base camera state; AI settings are applied after the user taps AI.
 private let sceneGuides: [String: SceneGuide] = {
     let bundle = Bundle(for: SceneCameraViewController.self)
     guard let path = bundle.path(forResource: "video_enhancer_native_scenes", ofType: "bundle"),
@@ -96,9 +98,7 @@ private final class ShutterButton: UIControl {
     }
 }
 
-/// Camera page modelled on the iOS Camera app: VIDEO / PHOTO, zoom buttons, shutter,
-/// flip. Our addition is the scene menu (Auto / Concert / Night sky) that sets exposure,
-/// white balance and focus for the chosen kind so nothing has to be tuned by hand.
+/// Camera page with photo/video, zoom, shutter and an AI setup button.
 final class SceneCameraViewController: UIViewController, UIGestureRecognizerDelegate, AVCaptureFileOutputRecordingDelegate, UITextFieldDelegate, AVCaptureVideoDataOutputSampleBufferDelegate {
     private let labels: [String: String]
     private let session = AVCaptureSession()
@@ -174,6 +174,7 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
     private let aiSpinner = UIActivityIndicatorView(style: .medium)
     private let speech = SpeechListener()
     private var aiMode = false
+    private var aiProvider = CameraAIProvider.apple
     private var aiBusy = false
     private var listening = false
     private var micUsable = false
@@ -182,14 +183,8 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
     private var stackFrames: Int?
     private let frameOutput = AVCaptureVideoDataOutput()
     private let frameQueue = DispatchQueue(label: "cliplift.scene-camera.frames")
-    private let motion = CMMotionManager()
-    private var elevationValue = 0.0
-    private var lastFrameCheck = Date.distantPast
-    private var suggestionVotes = 0
-    private var suggestedScene: String?
-    private var lastSuggestion = (scene: "", at: Date.distantPast)
-    private let suggestButton = UIButton(type: .system)
-    private var suggestHide: DispatchWorkItem?
+    private let imageContext = CIContext()
+    private var pendingPreview: ((Data?) -> Void)?
     private let coachCard = UIView()
     private let coachTitle = UILabel()
     private let coachValues = UILabel()
@@ -208,7 +203,7 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
     private var stackCancelled = false
     private let stackQueue = DispatchQueue(label: "cliplift.scene-camera.stack")
 
-    /// Set by the platform view: asks Flutter (keyword rules now, an AI model later) for settings.
+    /// Set by the platform view: asks Flutter to inspect one preview frame with on-device AI.
     var adviseHandler: ((String, [String: Any], @escaping ([String: Any]?) -> Void) -> Void)?
     private let kindRow = UIStackView()
     private let lensRow = UIStackView()
@@ -270,16 +265,13 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
     func setActive(_ value: Bool) {
         active = value
         if value {
-            startMotion()
             updatePreviewOrientation()
             recoverIfNeeded()
         } else if stacking {
-            stopMotion()
             stackCancelled = true
         } else if listening {
             speech.stop()
         } else if isRecording || recordingPending {
-            stopMotion()
             // Finish and save the clip first; recordingDidFinish stops the session afterwards.
             stopRecordingIfNeeded()
             return
@@ -287,7 +279,6 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
             refreshShutter()
             return
         }
-        if !value { stopMotion() }
         sessionQueue.async {
             guard !self.closed else { return }
             if value {
@@ -306,7 +297,6 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
     func dispose() {
         closed = true
         speech.stop()
-        stopMotion()
         toastTask?.cancel()
         recordTimer?.invalidate()
         if movieOutput.isRecording { movieOutput.stopRecording() }
@@ -331,13 +321,13 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
 
     /// The one place that decides whether the shutter can be pressed (main thread).
     private func refreshShutter() {
-        shutterButton.isEnabled = active && !blocked && (stacking || (!isCapturing && !recordingPending)) && session.isRunning
-        let idle = !isRecording && !isCapturing && !recordingPending
+        shutterButton.isEnabled = active && !blocked && (stacking || (!isCapturing && !recordingPending)) && session.isRunning && !aiBusy
+        let idle = !isRecording && !isCapturing && !recordingPending && !aiBusy
         for item in kindRow.arrangedSubviews { (item as? UIButton)?.isEnabled = idle }
         lensRow.isUserInteractionEnabled = idle
         flipButton.isEnabled = idle
         formatButton.isEnabled = idle
-        sceneButton.isEnabled = idle
+        sceneButton.isEnabled = idle && !aiBusy
         flashButton.isEnabled = idle || isRecording
     }
 
@@ -408,15 +398,6 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
             button.addTarget(self, action: #selector(selectKind(_:)), for: .touchUpInside)
             kindRow.addArrangedSubview(button)
         }
-        let aiButton = UIButton(type: .system)
-        aiButton.tag = 2
-        aiButton.setTitle(label("aiMode"), for: .normal)
-        aiButton.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
-        aiButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
-        aiButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
-        aiButton.addTarget(self, action: #selector(selectKind(_:)), for: .touchUpInside)
-        aiButton.accessibilityLabel = label("aiModeA11y")
-        kindRow.addArrangedSubview(aiButton)
         bottomPanel.addSubview(kindRow)
 
         shutterButton.accessibilityLabel = label("shutter")
@@ -445,7 +426,7 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
         view.addGestureRecognizer(pinch)
 
         var sceneConfiguration = UIButton.Configuration.plain()
-        sceneConfiguration.image = UIImage(systemName: "camera.filters")
+        sceneConfiguration.image = UIImage(systemName: "sparkles")
         sceneConfiguration.imagePadding = 6
         sceneConfiguration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12)
         sceneButton.configuration = sceneConfiguration
@@ -499,7 +480,6 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
 
         aiBar.backgroundColor = UIColor(white: 0.12, alpha: 0.92)
         aiBar.layer.cornerRadius = 22
-        aiBar.isHidden = true
         aiBar.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(aiBar)
 
@@ -507,6 +487,8 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
         aiField.font = .systemFont(ofSize: 15)
         aiField.returnKeyType = .send
         aiField.autocorrectionType = .no
+        aiField.clearButtonMode = .whileEditing
+        aiField.accessibilityLabel = label("aiHint")
         aiField.delegate = self
         aiField.translatesAutoresizingMaskIntoConstraints = false
         aiBar.addSubview(aiField)
@@ -516,7 +498,7 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
         micButton.addTarget(self, action: #selector(toggleMic), for: .touchUpInside)
         aiBar.addSubview(micButton)
 
-        styleCircle(sendButton, size: 36)
+        styleCircle(sendButton, size: 40)
         sendButton.setImage(UIImage(systemName: "arrow.up"), for: .normal)
         sendButton.tintColor = UIColor.cameraAccentInk
         sendButton.backgroundColor = UIColor.cameraAccent
@@ -534,12 +516,13 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
         NSLayoutConstraint.activate([
             aiBar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
             aiBar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
-            aiBar.bottomAnchor.constraint(equalTo: bottomPanel.topAnchor, constant: -12),
-            aiBar.heightAnchor.constraint(equalToConstant: 44),
+            aiBar.bottomAnchor.constraint(equalTo: sceneButton.topAnchor, constant: -10),
+            aiBar.heightAnchor.constraint(equalToConstant: 52),
             aiField.leadingAnchor.constraint(equalTo: aiBar.leadingAnchor, constant: 16),
             aiField.centerYAnchor.constraint(equalTo: aiBar.centerYAnchor),
+            aiField.heightAnchor.constraint(equalToConstant: 48),
             aiField.trailingAnchor.constraint(equalTo: micButton.leadingAnchor, constant: -8),
-            micButton.trailingAnchor.constraint(equalTo: aiBar.trailingAnchor, constant: -4),
+            micButton.trailingAnchor.constraint(equalTo: sendButton.leadingAnchor, constant: -4),
             sendButton.trailingAnchor.constraint(equalTo: aiBar.trailingAnchor, constant: -4),
             sendButton.centerYAnchor.constraint(equalTo: aiBar.centerYAnchor),
             micButton.centerYAnchor.constraint(equalTo: aiBar.centerYAnchor),
@@ -589,16 +572,6 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
         enhanceButton.isHidden = true
         enhanceButton.addTarget(self, action: #selector(enhanceTapped), for: .touchUpInside)
 
-        var suggestConfiguration = UIButton.Configuration.filled()
-        suggestConfiguration.baseBackgroundColor = UIColor(white: 0.1, alpha: 0.94)
-        suggestConfiguration.baseForegroundColor = UIColor.cameraAccent
-        suggestConfiguration.cornerStyle = .capsule
-        suggestConfiguration.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14)
-        suggestButton.configuration = suggestConfiguration
-        suggestButton.isHidden = true
-        suggestButton.addTarget(self, action: #selector(suggestionTapped), for: .touchUpInside)
-        suggestButton.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(suggestButton)
         enhanceButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(enhanceButton)
 
@@ -614,8 +587,6 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
             coachClose.trailingAnchor.constraint(equalTo: coachCard.trailingAnchor, constant: -6),
             enhanceButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             enhanceButton.bottomAnchor.constraint(equalTo: aiBar.topAnchor, constant: -58),
-            suggestButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            suggestButton.bottomAnchor.constraint(equalTo: sceneButton.topAnchor, constant: -10),
         ])
         NSLayoutConstraint.activate([
             recordingLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
@@ -649,7 +620,7 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
             lensRow.heightAnchor.constraint(equalToConstant: 40),
             sceneButton.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             sceneButton.bottomAnchor.constraint(equalTo: bottomPanel.topAnchor, constant: -12),
-            sceneButton.heightAnchor.constraint(equalToConstant: 32),
+            sceneButton.heightAnchor.constraint(equalToConstant: 48),
             flashButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
             flashButton.bottomAnchor.constraint(equalTo: bottomPanel.topAnchor, constant: -12),
             flashButton.widthAnchor.constraint(equalToConstant: 44),
@@ -732,9 +703,22 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
         }
     }
 
+    /// Updates `photoOutput.maxPhotoDimensions` inside an active configuration block so swapping from a
+    /// 48 MP virtual camera to a 12 MP physical or front lens never fails `commitConfiguration()`.
+    private func syncMaxPhotoDimensions(for device: AVCaptureDevice) {
+        guard #available(iOS 16.0, *), session.outputs.contains(photoOutput) else { return }
+        let supported = device.activeFormat.supportedMaxPhotoDimensions
+        if let largest = supported.max(by: { Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height) }) {
+            shielded("maxPhotoDimensions") { photoOutput.maxPhotoDimensions = largest }
+            largestPhotoDimensions = Int(largest.width) * Int(largest.height) > 13_000_000 ? largest : nil
+        } else {
+            largestPhotoDimensions = nil
+        }
+    }
+
     /// Ensures `videoInput` uses the right physical or virtual back camera on `sessionQueue`.
     private func ensureBackInput(manual: Bool, displayZoom: CGFloat, kind selectedKind: CaptureKind) {
-        guard position == .back, let target = preferredBackDevice(manual: manual, displayZoom: displayZoom) else { return }
+        guard videoInput?.device.position == .back, let target = preferredBackDevice(manual: manual, displayZoom: displayZoom) else { return }
         if videoInput?.device.uniqueID != target.uniqueID {
             guard let nextInput = try? AVCaptureDeviceInput(device: target), let previous = videoInput else { return }
             session.beginConfiguration()
@@ -742,13 +726,19 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
             if session.canAddInput(nextInput) {
                 session.addInput(nextInput)
                 videoInput = nextInput
-                if selectedKind == .photo { photoOutput.isAppleProRAWEnabled = photoOutput.isAppleProRAWSupported }
-                session.commitConfiguration()
+                if selectedKind == .photo {
+                    photoOutput.isAppleProRAWEnabled = photoOutput.isAppleProRAWSupported
+                    syncMaxPhotoDimensions(for: target)
+                }
+                if !shielded("commit back camera swap", { session.commitConfiguration() }) {
+                    return
+                }
                 zoomBase = rawPerDisplayZoom(for: target)
                 refreshAvailableFormats(for: selectedKind)
             } else {
                 session.addInput(previous)
-                session.commitConfiguration()
+                if selectedKind == .photo { syncMaxPhotoDimensions(for: previous.device) }
+                shielded("restore back camera", { session.commitConfiguration() })
             }
         }
         if let activeDevice = videoInput?.device {
@@ -836,8 +826,8 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
             button.setTitleColor(selected ? UIColor.cameraAccent : .white, for: .normal)
             button.setTitleColor(selected ? UIColor.cameraAccent : .white, for: .disabled)
         }
-        aiBar.isHidden = !aiMode
-        sceneButton.isHidden = aiMode
+        aiBar.isHidden = false
+        sceneButton.isHidden = false
         shutterButton.apply(video: kind == .video, recording: isRecording)
         shutterButton.accessibilityLabel = label(kind == .video ? (isRecording ? "stopRecording" : "record") : "shutter")
         updateFormatButton()
@@ -861,24 +851,24 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
 
     private func updateSceneMenu() {
         var configuration = sceneButton.configuration ?? UIButton.Configuration.plain()
-        var title = AttributedString(customSceneName ?? label(mode.rawValue))
+        let providerName = label(aiProvider == .apple ? "aiProviderAppleShort" : "aiProviderGemini")
+        var title = AttributedString(providerName)
         title.font = .systemFont(ofSize: 13, weight: .semibold)
         configuration.attributedTitle = title
-        configuration.baseForegroundColor = mode == .automatic && customSceneName == nil ? .white : UIColor.cameraAccent
+        configuration.image = UIImage(systemName: aiProvider == .apple ? "apple.logo" : "sparkles")
+        configuration.baseForegroundColor = UIColor.cameraAccent
         sceneButton.configuration = configuration
-        sceneButton.accessibilityLabel = label("scene")
-        let scenes = UIMenu(title: label("scene"), options: .displayInline, children: SceneCameraMode.available.map { value in
-            UIAction(title: label(value.rawValue), state: value == mode ? .on : .off) { [weak self] _ in
-                self?.selectScene(value)
+        sceneButton.accessibilityLabel = "\(label("aiProviderSelect")): \(providerName)"
+        sceneButton.menu = UIMenu(children: [CameraAIProvider.apple, .gemini].map { provider in
+            UIAction(
+                title: label(provider == .apple ? "aiProviderAppleShort" : "aiProviderGemini"),
+                image: UIImage(systemName: provider == .apple ? "apple.logo" : "sparkles"),
+                state: provider == aiProvider ? .on : .off
+            ) { [weak self] _ in
+                self?.aiProvider = provider
+                self?.updateSceneMenu()
             }
         })
-        var children: [UIMenuElement] = [scenes]
-        if customSceneName == nil, sceneGuides[mode.rawValue] != nil {
-            children.append(UIAction(title: label("sceneSources"), image: UIImage(systemName: "info.circle")) { [weak self] _ in
-                self?.showSources()
-            })
-        }
-        sceneButton.menu = UIMenu(children: children)
     }
 
     /// Where the current scene's numbers come from: each source with its quote, then what the app chose itself.
@@ -1104,7 +1094,6 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
             self.applyMode(startMode, kind: startKind)
             if self.active { self.session.startRunning() }
             DispatchQueue.main.async {
-                if self.active { self.startMotion() }
                 self.useZoom(zoom)
                 self.updatePreviewOrientation()
                 if self.session.isRunning { self.hideBlocked() }
@@ -1136,7 +1125,7 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
             }
             photoOutput.isAppleProRAWEnabled = photoOutput.isAppleProRAWSupported
             photoOutput.maxPhotoQualityPrioritization = .quality
-            // Small preview frames feed the offline scene suggestion; skipped if the session refuses them.
+            // A preview frame is needed only when the user asks AI to inspect the scene.
             if !session.outputs.contains(frameOutput), session.canAddOutput(frameOutput) {
                 frameOutput.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
                 frameOutput.alwaysDiscardsLateVideoFrames = true
@@ -1144,12 +1133,17 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
                 session.addOutput(frameOutput)
             }
         case .video:
-            if session.outputs.contains(frameOutput) { session.removeOutput(frameOutput) }
             if session.outputs.contains(photoOutput) { session.removeOutput(photoOutput) }
             session.sessionPreset = session.canSetSessionPreset(videoPreset) ? videoPreset : .high
             if !session.outputs.contains(movieOutput) {
                 guard session.canAddOutput(movieOutput) else { return false }
                 session.addOutput(movieOutput)
+            }
+            if !session.outputs.contains(frameOutput), session.canAddOutput(frameOutput) {
+                frameOutput.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+                frameOutput.alwaysDiscardsLateVideoFrames = true
+                frameOutput.setSampleBufferDelegate(self, queue: frameQueue)
+                session.addOutput(frameOutput)
             }
             if audioInput == nil, AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
                let microphone = AVCaptureDevice.default(for: .audio),
@@ -1325,8 +1319,13 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
             if self.session.canAddInput(nextInput) {
                 self.session.addInput(nextInput)
                 self.videoInput = nextInput
-                if selectedKind == .photo { self.photoOutput.isAppleProRAWEnabled = self.photoOutput.isAppleProRAWSupported }
-                self.session.commitConfiguration()
+                if selectedKind == .photo {
+                    self.photoOutput.isAppleProRAWEnabled = self.photoOutput.isAppleProRAWSupported
+                    self.syncMaxPhotoDimensions(for: device)
+                }
+                guard self.shielded("commit flip camera", { self.session.commitConfiguration() }) else {
+                    return self.transientFailure()
+                }
                 let zoom = self.setupZoom(device)
                 self.refreshAvailableFormats(for: selectedKind)
                 if let custom { self.applyScene(custom, kind: selectedKind) } else { self.applyMode(selectedMode, kind: selectedKind) }
@@ -1362,13 +1361,18 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
         let proRaw = formats.contains(where: AVCapturePhotoOutput.isAppleProRAWPixelFormat)
         var megapixels: Int?
         if #available(iOS 16.0, *), let device = videoInput?.device,
-           let largest = device.activeFormat.supportedMaxPhotoDimensions.max(by: { Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height) }),
-           Int(largest.width) * Int(largest.height) > 13_000_000 {
+           let largest = device.activeFormat.supportedMaxPhotoDimensions.max(by: { Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height) }) {
             session.beginConfiguration()
-            photoOutput.maxPhotoDimensions = largest
-            session.commitConfiguration()
-            largestPhotoDimensions = largest
-            megapixels = Int((Double(largest.width) * Double(largest.height) / 1_000_000).rounded())
+            shielded("maxPhotoDimensions") { photoOutput.maxPhotoDimensions = largest }
+            shielded("commit photo dimensions") { session.commitConfiguration() }
+            if Int(largest.width) * Int(largest.height) > 13_000_000 {
+                largestPhotoDimensions = largest
+                megapixels = Int((Double(largest.width) * Double(largest.height) / 1_000_000).rounded())
+            } else {
+                largestPhotoDimensions = nil
+            }
+        } else {
+            largestPhotoDimensions = nil
         }
         DispatchQueue.main.async {
             self.rawAvailable = raw
@@ -1419,7 +1423,7 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
     /// session queue; returns what was actually set (after clamping to the device).
     @discardableResult
     private func applyScene(_ settings: SceneSettings?, kind selectedKind: CaptureKind, allowDeviceSwitch: Bool = true) -> [String: Any] {
-        if allowDeviceSwitch && position == .back {
+        if allowDeviceSwitch && videoInput?.device.position == .back {
             let targetZoom = CGFloat(settings?.zoom ?? Double(currentZoom))
             ensureBackInput(manual: settings != nil, displayZoom: targetZoom, kind: selectedKind)
         }
@@ -1585,77 +1589,29 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
         format.videoSupportedFrameRateRanges.contains { $0.minFrameRate <= Double(fps) && Double(fps) <= $0.maxFrameRate }
     }
 
-    // ── Scene suggestion (offline): the camera notices what you point at ──
-
-    private func setElevation(_ degrees: Double) { locked { elevationValue = degrees } }
-
-    private func startMotion() {
-        guard motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive else { return }
-        motion.deviceMotionUpdateInterval = 0.25
-        motion.startDeviceMotionUpdates(to: .main) { [weak self] data, _ in
-            guard let data else { return }
-            self?.setElevation(SceneSuggestion.elevationDegrees(gravityZ: data.gravity.z))
-        }
-    }
-
-    private func stopMotion() { motion.stopDeviceMotionUpdates() }
-
-    /// Preview frames, about five a second: summarise brightness from a sparse grid and let the rules decide.
-    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        guard output === frameOutput else { return }
-        let now = Date()
-        guard now.timeIntervalSince(lastFrameCheck) > 0.2, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        lastFrameCheck = now
-        CVPixelBufferLockBaseAddress(buffer, .readOnly)
-        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-        guard let base = CVPixelBufferGetBaseAddress(buffer) else { return }
-        let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
-        let rowBytes = CVPixelBufferGetBytesPerRow(buffer)
-        var sum = 0.0, maximum = 0.0, bright = 0, count = 0
-        for y in stride(from: 0, to: height, by: max(height / 36, 1)) {
-            let row = base.advanced(by: y * rowBytes).assumingMemoryBound(to: UInt8.self)
-            for x in stride(from: 0, to: width, by: max(width / 48, 1)) {
-                let pixel = row + x * 4   // BGRA
-                let luma = (0.2126 * Double(pixel[2]) + 0.7152 * Double(pixel[1]) + 0.0722 * Double(pixel[0])) / 255
-                sum += luma
-                maximum = max(maximum, luma)
-                if luma > 0.9 { bright += 1 }
-                count += 1
+    /// Captures one preview frame only after the user requests AI advice.
+    private func requestPreviewFrame(completion: @escaping (Data?) -> Void) {
+        frameQueue.async {
+            self.pendingPreview = completion
+            self.frameQueue.asyncAfter(deadline: .now() + 2) {
+                guard let pending = self.pendingPreview else { return }
+                self.pendingPreview = nil
+                DispatchQueue.main.async { pending(nil) }
             }
         }
-        guard count > 0 else { return }
-        let suggestion = SceneSuggestion.suggest(
-            FrameLuma(mean: sum / Double(count), brightFraction: Double(bright) / Double(count), maximum: maximum),
-            elevationDegrees: locked { elevationValue })
-        DispatchQueue.main.async { self.consider(suggestion) }
     }
 
-    /// A suggestion must hold for about 1.6 s, and the same one is offered at most once a minute.
-    private func consider(_ scene: String?) {
-        guard kind == .photo, !aiMode, mode == .automatic, customSceneName == nil, !isCapturing, !stacking,
-              let scene, let candidate = SceneCameraMode(rawValue: scene), SceneCameraMode.available.contains(candidate) else {
-            suggestionVotes = 0
-            suggestedScene = nil
-            return
-        }
-        suggestionVotes = scene == suggestedScene ? suggestionVotes + 1 : 1
-        suggestedScene = scene
-        guard suggestionVotes >= 8 else { return }
-        guard lastSuggestion.scene != scene || Date().timeIntervalSince(lastSuggestion.at) > 60 else { return }
-        lastSuggestion = (scene, Date())
-        suggestionVotes = 0
-        suggestButton.setTitle("\(label(scene))?  \(label("suggestTap"))", for: .normal)
-        suggestButton.isHidden = false
-        suggestHide?.cancel()
-        let hide = DispatchWorkItem { [weak self] in self?.suggestButton.isHidden = true }
-        suggestHide = hide
-        DispatchQueue.main.asyncAfter(deadline: .now() + 9, execute: hide)
-    }
-
-    @objc private func suggestionTapped() {
-        suggestButton.isHidden = true
-        guard let scene = SceneCameraMode(rawValue: lastSuggestion.scene) else { return }
-        selectScene(scene)
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard output === frameOutput, let pending = pendingPreview,
+              let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        pendingPreview = nil
+        let image = CIImage(cvPixelBuffer: buffer)
+        let edge = max(image.extent.width, image.extent.height)
+        let scale = min(768 / max(edge, 1), 1)
+        let resized = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let jpeg = imageContext.createCGImage(resized, from: resized.extent)
+            .flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.7) }
+        DispatchQueue.main.async { pending(jpeg) }
     }
 
     // ── Coach card and "enhance this clip" offer ──
@@ -1735,7 +1691,7 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
     private func updateMicUI() {
         let hasText = !(aiField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         micButton.isHidden = !micUsable || aiBusy || (hasText && !listening)
-        sendButton.isHidden = !hasText || aiBusy || listening
+        sendButton.isHidden = aiBusy || listening
         micButton.setImage(UIImage(systemName: listening ? "stop.circle.fill" : "mic.fill"), for: .normal)
         micButton.tintColor = listening ? UIColor(red: 1, green: 0.23, blue: 0.19, alpha: 1) : .white
         aiField.isEnabled = !aiBusy
@@ -1780,19 +1736,28 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
 
     private func setAIBusy(_ busy: Bool) {
         aiBusy = busy
+        refreshShutter()
         if busy { aiSpinner.startAnimating() } else { aiSpinner.stopAnimating() }
         updateMicUI()
     }
 
-    /// Sends the request to Flutter with what the camera can do; applies the settings that come back.
+    /// One tap sends the current preview to the selected model, then applies its camera settings.
     private func submitAI() {
-        let text = (aiField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard aiMode, !aiBusy, !text.isEmpty else { return }
+        guard !aiBusy, !isRecording, !isCapturing, !recordingPending, active else { return }
+        let requestText = String((aiField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(500))
         aiField.resignFirstResponder()
         setAIBusy(true)
-        capabilities { caps in
-            guard let handler = self.adviseHandler else { return self.finishAI(nil) }
-            handler(text, caps) { settings in DispatchQueue.main.async { self.finishAI(settings) } }
+        requestPreviewFrame { image in
+            guard let image else { return self.finishAI(nil) }
+            self.capabilities { caps in
+                guard let handler = self.adviseHandler else { return self.finishAI(nil) }
+                var request = caps
+                request["imageBase64"] = image.base64EncodedString()
+                request["provider"] = self.aiProvider.rawValue
+                handler(requestText, request) { settings in
+                    DispatchQueue.main.async { self.finishAI(settings) }
+                }
+            }
         }
     }
 
@@ -1835,27 +1800,33 @@ final class SceneCameraViewController: UIViewController, UIGestureRecognizerDele
         let snapshotStops = zoomStops.map { Double($0) }
         let snapshotRange = [Double(zoomRange.lowerBound), Double(zoomRange.upperBound)]
         let snapshotZoom = Double(currentZoom)
-        let snapshotScene = customSceneName ?? mode.rawValue
         let snapshotFormats = availableFormats
         sessionQueue.async {
-            guard let device = self.videoInput?.device else {
+            guard let activeDevice = self.videoInput?.device else {
                 DispatchQueue.main.async { completion([:]) }
                 return
             }
-            let format = device.activeFormat
+            // Query the physical lens that will execute manual settings so the advisor sees the true 1 s shutter range.
+            let capabilityDevice: AVCaptureDevice
+            if activeDevice.position == .back,
+               let physical = self.preferredBackDevice(manual: true, displayZoom: CGFloat(snapshotZoom)) {
+                capabilityDevice = physical
+            } else {
+                capabilityDevice = activeDevice
+            }
+            let format = capabilityDevice.activeFormat
             let map: [String: Any] = [
-                "position": snapshotPosition == .front ? "front" : "back",
+                "position": activeDevice.position == .front ? "front" : "back",
                 "kind": snapshotKind.rawValue,
-                "scene": snapshotScene,
-                "scenes": SceneCameraMode.available.map { $0.rawValue },
+                "language": self.language,
                 "zoomStops": snapshotStops,
                 "zoomRange": snapshotRange,
                 "zoom": snapshotZoom,
-                "lensAperture": Double(device.lensAperture),
+                "lensAperture": Double(capabilityDevice.lensAperture),
                 "isoRange": [Double(format.minISO), Double(format.maxISO)],
                 "photoShutterSeconds": [format.minExposureDuration.seconds, format.maxExposureDuration.seconds],
                 "videoShutterSecondsMax": 1.0 / 24.0,
-                "exposureBiasRange": [Double(device.minExposureTargetBias), Double(device.maxExposureTargetBias)],
+                "exposureBiasRange": [Double(capabilityDevice.minExposureTargetBias), Double(capabilityDevice.maxExposureTargetBias)],
                 "whiteBalanceKelvinRange": [3000.0, 8000.0],
                 "focus": ["auto", "infinity"],
                 "videoFps": [24, 30],

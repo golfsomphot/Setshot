@@ -44,6 +44,41 @@ void main() {
     expect((jsonDecode(sentPrompt!) as Map)['request'], 'ถ่ายดาว');
   });
 
+  test('a preview image goes to the local model and is omitted from the text prompt', () async {
+    String? sentImage;
+    String? sentPrompt;
+    final advisor = AppleCameraAdvisor(_apple, respondWithImage: (instructions, prompt, image) async {
+      sentImage = image;
+      sentPrompt = prompt;
+      return '{"iso":99999,"shutter":30,"exec":"x"}';
+    });
+    final advice = await advisor.advise('', {..._caps, 'imageBase64': 'preview-bytes'});
+    expect(sentImage, 'preview-bytes');
+    expect(sentPrompt, isNot(contains('preview-bytes')));
+    expect(advice?.settings, {'shutter': 0.5, 'iso': 3000.0});
+  });
+
+  test('a written request and preview image reach the same model call', () async {
+    String? promptSent;
+    String? imageSent;
+    final advisor = AppleCameraAdvisor(_apple, respondWithImage: (instructions, prompt, image) async {
+      promptSent = prompt;
+      imageSent = image;
+      return '{"bias":1}';
+    });
+    final advice = await advisor.advise('ถ่ายคนให้สว่างขึ้น', {
+      ..._caps,
+      'language': 'th',
+      'imageBase64': 'preview-bytes',
+    });
+    final prompt = jsonDecode(promptSent!) as Map;
+    expect(prompt['request'], 'ถ่ายคนให้สว่างขึ้น');
+    expect((prompt['capabilities'] as Map)['language'], 'th');
+    expect(promptSent, isNot(contains('preview-bytes')));
+    expect(imageSent, 'preview-bytes');
+    expect(advice?.settings, {'bias': 1.0});
+  });
+
   test('no JSON, an empty answer or a refused session gives no advice', () async {
     Future<CameraAdvice?> ask(Future<String?> Function() respond) =>
         AppleCameraAdvisor(_apple, respond: (i, p) => respond()).advise('x', _caps);

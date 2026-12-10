@@ -54,15 +54,15 @@ class OpenAiCameraAdvisor implements CameraAdvisor {
   final AiHttpPost _post;
 
   static const systemPrompt = 'You set up a phone camera. Reply with ONE JSON object only, no markdown. '
-      'Allowed keys: scene (one of capabilities.scenes) OR any of shutter (seconds), iso, bias (EV), '
+      'Allowed keys: shutter (seconds), iso, bias (EV), '
       'kelvin, focus ("infinity" or omit), fps; zoom (1 = main camera) may go with either; '
-      'name (a short title, max 24 characters, in the same language as the request); '
-      'explanation (one or two plain sentences, in the same language as the request, saying why these settings suit the request). '
+      'name (a short title, max 24 characters, in the request language or capabilities.language if empty); '
+      'explanation (one or two plain sentences, in the request language or capabilities.language if empty, saying why these settings suit the request). '
       'Stay inside the ranges in capabilities. For stars or night sky use a long shutter, high ISO and '
       'infinity focus. For moving subjects use a short shutter. In video the shutter cannot be longer than '
       'capabilities.videoShutterSecondsMax. capabilities.lensAperture is the phone lens f-number: guides written '
       'for f/8 or f/11 need much shorter shutters on a phone (light scales with the f-number squared). '
-      'If the request is not about taking photos or video, reply {}. '
+      'If an image is attached, inspect the live camera preview and choose settings even when request is empty. If no image is attached and the request is not about taking photos or video, reply {}. '
       'The user message is JSON: {request, language, capabilities}.';
 
   @override

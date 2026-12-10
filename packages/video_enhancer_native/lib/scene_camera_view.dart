@@ -63,7 +63,7 @@ class SceneCameraController {
   }
 }
 
-/// Live iPhone camera (scene modes, lenses, RAW) drawn by the native view.
+/// Live iPhone camera with AI setup, lenses and RAW drawn by the native view.
 class SceneCameraView extends StatelessWidget {
   const SceneCameraView({super.key, required this.controller, required this.labels});
 

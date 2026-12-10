@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cliplift/app/app.dart';
 import 'package:cliplift/core/errors/engine_error.dart';
-import 'package:cliplift/features/video_enhance/application/ai_settings.dart';
 import 'package:cliplift/features/video_enhance/application/export_controller.dart';
 import 'package:cliplift/features/video_enhance/application/session_controller.dart';
 import 'package:cliplift/features/video_enhance/domain/export_job.dart';
@@ -115,46 +114,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('AI settings: consent first, then save keeps the key in the store', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    final container = await pumpApp(tester, engine: FakeEngine());
-    await settle(tester);
-    await tester.tap(find.byKey(const Key('settingsButton')));
-    await settle(tester);
-    await reveal(tester, const Key('openAiSettingsTile'));
-    await tester.tap(find.byKey(const Key('openAiSettingsTile')));
-    await settle(tester);
-    await reveal(tester, const Key('aiProvider'));
-    // Apple Intelligence is the default and needs no key: no consent box, no fields.
-    expect(find.byKey(const Key('aiAppleStatus')), findsOneWidget);
-    expect(find.byKey(const Key('aiKeyField')), findsNothing);
-    await tester.tap(find.text('My own AI service (key)'));
-    await tester.pump();
-    await reveal(tester, const Key('aiConsent'));
-
-    // The switch cannot be used before consent.
-    expect(tester.widget<SwitchListTile>(find.byKey(const Key('aiEnable'))).onChanged, isNull);
-    await tester.tap(find.byKey(const Key('aiConsent')));
-    await tester.pump();
-    expect(tester.widget<SwitchListTile>(find.byKey(const Key('aiEnable'))).onChanged, isNotNull);
-    await tester.tap(find.byKey(const Key('aiEnable')));
-    await tester.pump();
-    await tester.enterText(find.byKey(const Key('aiModelField')), 'my-model');
-    await tester.enterText(find.byKey(const Key('aiKeyField')), 'sk-test');
-    await reveal(tester, const Key('aiSave'));
-    await tester.tap(find.byKey(const Key('aiSave')));
-    await settle(tester);
-    await reveal(tester, const Key('aiMessage'));
-
-    final store = container.read(aiSettingsStoreProvider) as FakeAiStore;
-    expect(store.saved.ready, isTrue);
-    expect(store.saved.model, 'my-model');
-    expect(find.byKey(const Key('aiMessage')), findsOneWidget);
-    debugDefaultTargetPlatformOverride = null;
-  });
-
-  testWidgets('AI test needs a model and a key first; the key field is hidden', (tester) async {
+  testWidgets('AI settings show on-device analysis without an account or key', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     await pumpApp(tester, engine: FakeEngine());
@@ -164,16 +124,10 @@ void main() {
     await reveal(tester, const Key('openAiSettingsTile'));
     await tester.tap(find.byKey(const Key('openAiSettingsTile')));
     await settle(tester);
-    await reveal(tester, const Key('aiProvider'));
-    await tester.tap(find.text('My own AI service (key)'));
-    await tester.pump();
-    await reveal(tester, const Key('aiTest'));
-    await tester.tap(find.byKey(const Key('aiTest')));
-    await tester.pump();
-    await reveal(tester, const Key('aiMessage'));
-    expect(find.text('Fill in the model name and the key first.'), findsOneWidget);
-    expect(tester.widget<TextField>(find.byKey(const Key('aiKeyField'))).obscureText, isTrue);
-    debugDefaultTargetPlatformOverride = null;
+    expect(find.byKey(const Key('aiAppleStatus')), findsOneWidget);
+    expect(find.byKey(const Key('aiKeyField')), findsNothing);
+    expect(find.byKey(const Key('aiProvider')), findsNothing);
+    expect(find.byKey(const Key('aiConsent')), findsNothing);
   });
 
   testWidgets('settings opens from the iPhone page switcher and returns', (tester) async {
@@ -196,7 +150,7 @@ void main() {
     await pumpApp(tester, engine: FakeEngine());
     await tester.tap(find.byKey(const Key('sceneCameraButton')));
     await tester.pump();
-    expect(find.text('Scene camera is available on iPhone.'), findsOneWidget);
+    expect(find.text('AI camera is available on iPhone.'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 

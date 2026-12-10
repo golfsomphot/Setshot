@@ -116,11 +116,11 @@ class SessionController extends Notifier<SessionState> {
       if (previous != null) await _safeDelete(store, previous);
       if (gen != _generation) return;
       ws = await store.create();
-      if (gen != _generation) return _discard(store, ws);
+      if (gen != _generation) return await _discard(store, ws);
       state = state.copyWith(workspace: () => ws);
 
       final path = fromPath == null ? await engine.pickVideo(ws.input.path) : await store.importFile(ws, fromPath);
-      if (gen != _generation) return _discard(store, ws);
+      if (gen != _generation) return await _discard(store, ws);
       if (path == null) {
         // PICK_CANCELLED: return silently.
         await _safeDelete(store, ws);
@@ -130,7 +130,7 @@ class SessionController extends Notifier<SessionState> {
 
       state = state.copyWith(phase: SessionPhase.inspecting);
       final meta = await engine.inspect(path);
-      if (gen != _generation) return _discard(store, ws);
+      if (gen != _generation) return await _discard(store, ws);
       if (meta.width <= 0 || meta.height <= 0 || meta.durationMs <= 0) {
         throw const EngineException(EngineErrorCode.invalidMedia);
       }
@@ -146,7 +146,7 @@ class SessionController extends Notifier<SessionState> {
       } on EngineException {
         decision = analyzer.decide(null);
       }
-      if (gen != _generation) return _discard(store, ws);
+      if (gen != _generation) return await _discard(store, ws);
 
       ExportCapabilities? caps;
       try {
@@ -154,7 +154,7 @@ class SessionController extends Notifier<SessionState> {
       } on EngineException {
         caps = null;
       }
-      if (gen != _generation) return _discard(store, ws);
+      if (gen != _generation) return await _discard(store, ws);
 
       final recommended = EnhanceSettings.fromPreset(decision.preset);
       state = state.copyWith(

@@ -17,7 +17,7 @@ final class SceneCameraViewFactory: NSObject, FlutterPlatformViewFactory {
     }
 }
 
-/// The scene camera as a page inside Flutter.
+/// The live camera as a page inside Flutter.
 /// Channel `video_enhancer_native/scene_camera_<id>`: Dart → native `setActive {active}`, `dispose`; native → Dart `advise {text, capabilities}` (answer: settings map or nil).
 final class SceneCameraPlatformView: NSObject, FlutterPlatformView {
     private let controller: SceneCameraViewController

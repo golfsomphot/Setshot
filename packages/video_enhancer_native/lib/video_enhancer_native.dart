@@ -33,8 +33,10 @@ class VideoEnhancerNative {
   Future<Map<String, Object?>> appleModelStatus() => _invokeMap('appleModelStatus', {});
 
   /// Asks Apple's on-device model; throws a [PlatformException] (APPLE_MODEL_FAILED) if it cannot answer.
-  Future<String?> appleModelRespond(String instructions, String prompt) =>
-      _methods.invokeMethod<String>('appleModelRespond', {'instructions': instructions, 'prompt': prompt});
+  Future<String?> appleModelRespond(String instructions, String prompt, {String? imageBase64}) =>
+      _methods.invokeMethod<String>('appleModelRespond', {
+        'instructions': instructions, 'prompt': prompt, if (imageBase64 != null) 'imageBase64': imageBase64,
+      });
 
   /// Keychain (iOS): secrets such as the AI key stay on this device. Not available elsewhere.
   Future<String?> secureRead(String key) => _methods.invokeMethod<String>('secureRead', {'key': key});

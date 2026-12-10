@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_gen/gen_l10n/app_localizations.dart';
+import 'package:cliplift/core/l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:video_enhancer_native/video_enhancer_native.dart';
 
 import '../../../../app/theme.dart';
 import '../../../../core/utils/format.dart';
+import '../../application/openai_camera_advisor.dart';
 import '../../application/providers.dart';
 import '../../application/session_controller.dart';
 import 'settings_page.dart';
@@ -76,8 +77,13 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   Future<Map<String, Object?>?> _advise(String text, Map<String, Object?> capabilities) async {
-    final advice = await ref.read(cameraAdvisorProvider).advise(text, capabilities);
-    return advice?.settings;
+    final provider = capabilities['provider'] == 'gemini' ? geminiCameraAdvisorProvider : cameraAdvisorProvider;
+    try {
+      final advice = await ref.read(provider).advise(text, capabilities);
+      return advice?.settings;
+    } on AiRequestException catch (e) {
+      return {'aiError': e.reason};
+    }
   }
 
   void _showCameraIphoneOnly() {
@@ -127,6 +133,9 @@ class _HomePageState extends ConsumerState<HomePage> {
         'highRes': l.sceneHighRes,
         'scene': l.sceneMenuTitle,
         'aiMode': 'AI',
+        'aiProviderAppleShort': l.aiProviderAppleShort,
+        'aiProviderGemini': l.aiProviderGemini,
+        'aiProviderSelect': l.aiProviderSelect,
         'lang': Localizations.localeOf(context).languageCode,
         'enhanceShot': l.cameraEnhanceShot,
         'suggestTap': l.cameraSuggestTap,
@@ -604,26 +613,12 @@ class _LibraryTab extends StatelessWidget {
                     Text(l.libraryEmptyBody,
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodySmall),
-                    if (onImport != null || onCamera != null) ...[
+                    if (onImport != null) ...[
                       const SizedBox(height: AppSpace.xl),
-                      Wrap(
-                        spacing: AppSpace.md,
-                        runSpacing: AppSpace.sm,
-                        alignment: WrapAlignment.center,
-                        children: [
-                          if (onImport != null)
-                            FilledButton.icon(
-                              onPressed: onImport,
-                              icon: const Icon(Icons.add),
-                              label: Text(l.newVideo),
-                            ),
-                          if (onCamera != null)
-                            OutlinedButton.icon(
-                              onPressed: onCamera,
-                              icon: const Icon(Icons.camera_alt_outlined),
-                              label: Text(l.sceneCamera),
-                            ),
-                        ],
+                      FilledButton.icon(
+                        onPressed: onImport,
+                        icon: const Icon(Icons.add),
+                        label: Text(l.newVideo),
                       ),
                     ],
                   ],
